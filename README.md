@@ -42,6 +42,7 @@ flowchart LR
 |---|---|---|
 | `core.py` | Domain-agnostic 3D NSGA-II engine + Score Centering + exact 3D Z-sweep Hypervolume | `DomainAdapter`, `ObjectiveSpec`, `CandidateGenome`, `EvaluatedCandidate`, `EvolutionResult`, `compute_hypervolume_3d`, `evolve_domain` |
 | `immune.py` | Reusable statistical falsification and anti-collusion gates | `benjamini_hochberg_fdr`, `sign_flip_permutation_pvalue`, `score_center_map`, `dead_salmon_null_gate`, `audit_colosseum_notes`, `RedTeamReport` |
+| `v2_bicameral.py` | Darwin-Immune v2 (DARWIN-THYMUS) Negative-Space Bicameral Engine | `PlasticityStabilityFirewall`, `VerifierAuditGate`, `PreMortemAntibodyLedger`, `BeliefToTradeGraphGate`, `BicameralImmuneEngine` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
@@ -135,6 +136,38 @@ Reproduce the live Yahoo Finance ETF benchmarks directly (pure stdlib Python, ze
 
 ```bash
 PYTHONPATH=src python3 examples/real_etf_walkforward.py --mode all
+```
+
+---
+
+## Darwin-Immune v2: Bicameral Freehand-Immune Engine (DARWIN-THYMUS)
+
+`src/darwin_immune/v2_bicameral.py` (pure Python stdlib, zero external dependencies) unifies six December 2026 frontier research directions into one verifiable continual-evolution runtime built on the **Negative-Space Inversion**: keep the positive Freehand prompt minimal (`<= 200` words) and move continual learning outside the prompt into structural epitope-keyed negative antibodies (`k_struct`) with exact zero interference (`D_KL = 0.0`) on unseen tasks:
+
+1. **`PlasticityStabilityFirewall`** (`Freehand arXiv:2612.02442` + `Mila/DeepMind arXiv:2610.25858`): Partitions evolving policies into orthogonal domain shards (strict Jaccard overlap ceiling `0.20`) with a backward-transfer regression lock that branches instead of overwriting, breaking the plasticity-stability forgetting cliff (`0.00%` backward forgetting).
+2. **`VerifierAuditGate` with Metamorphic CEP** (`RSI-Audit arXiv:2612.22670` + `Armil/Aritheia arXiv:2612.11567`): Runs Counterfactual Equivalence Perturbation (`V(w+) = 1` with `V(T_j(w+)) = 0` flags `UNFAIR_TEST` without an LLM judge; Dead-Salmon null mutant `V(w_0) = 1` flags `REWARD_HACKABLE`) before selection, plus cross-generation `SpecInvariant` oracles that catch silent compounding numerical drift.
+3. **`PreMortemAntibodyLedger`** (`PreMortem arXiv:2612.21234` + `Thanks for Failing / FLEx arXiv:2612.21487`): Mints rejected runs into structural-epitope negative antibodies scored via closed-API immune log-odds `S_immune(x) = logit(p_clean(x)) - lambda * max[(1 - q_i) * logit(p_anti(x | a_i))]` weighted by BH-FDR confidence `(1 - q_i)`, with Autoimmune Freeze Protection (5% exploratory canary probe + rolling BH-FDR antibody retirement + regime reset).
+4. **`BeliefToTradeGraphGate`** (`SwingState arXiv:2612.17741`, strictly `dryRun: true`): Detects `IMPLIES`, `MUTEX`, and Frechet `CONJUNCTION` Dutch-book violations across directed event graphs, projects probabilities onto the coherent polytope, and emits fractional-Kelly, `R0 = 0.0` crowding-quarantined dry-run allocation deltas.
+
+### Verified Deterministic 4-Arm Ablation (`seed=42`, `$0`)
+
+| Arm | Plasticity (%) | Final 5-Domain Acc (%) | Backward Stability (%) | Forgetting (%) | Sweep `r(P,S)` | Unfair-Test Intercept (%) | Silent-Drift Catch (%) | Eval Budget Saved (%) | Coherence Edge (bps) | Crowding `R0` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Arm A: Naive Global Rewrite | `97.61` | `24.04` | `7.58` | `92.42` | `-0.9999` | `0.0` | `0.0` | `0.00` | `0.0` | `0.33` |
+| Arm B: Unaudited Self-Improvement | `98.99` | `99.08` | `100.00` | `0.00` | `+0.0000` | `0.0` | `0.0` | `0.00` | `0.0` | `0.33` |
+| Arm C: Blind Random Retry Search | `98.36` | `99.08` | `100.00` | `0.00` | `+0.0000` | `100.0` | `100.0` | `0.00` | `0.0` | `0.33` |
+| **Arm D: Bicameral Freehand-Immune v2** | **`98.99`** | **`99.08`** | **`100.00`** | **`0.00`** | **`+0.0000`** | **`100.0`** | **`100.0`** | **`48.00`** | **`3340.0`** | **`0.00`** |
+
+Verified DARWIN-THYMUS receipts (`python3 examples/bicameral_continual_benchmark.py`):
+- **Metamorphic CEP:** `10/10` (`100.0%`) unfair tests and `5/5` (`100.0%`) reward-hackable Dead-Salmon tests quarantined; valid-reference false rejections dropped from `66.67%` -> `0.00%`.
+- **Silent Drift Oracle:** `15/15` (`100.0%`) compounding drift injections intercepted; mean final spec error dropped `0.027500` -> `0.002000`.
+- **PreMortem + Negative-Space Antibodies:** `96/200` evals pruned (`48.00%` eval budget saved, `91.43%` dead-basin block rate), exact unseen-epitope `D_KL = 0.0` across 25 unseen tasks, and `1` stale antibody auto-retired via BH-FDR canary decay.
+- **SwingState Coherence Gate (`dryRun=true`):** `4` logical violations detected -> `0` post-projection (`3340.0` bps coherence edge, `955.2` bps Kelly-capped portfolio edge), Crowding `R0` reduced `0.33` -> `0.00`.
+
+Reproduce the full deterministic 4-arm v2 benchmark (`$0`, pure stdlib):
+
+```bash
+python3 examples/bicameral_continual_benchmark.py
 ```
 
 ---
