@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "darwin-immune-compiler"
+version = "0.1.0"
+description = "Domain-agnostic 3D NSGA-II adversarial-immune evolutionary compiler with Score Centering, Dead-Salmon BH-FDR falsification, Mind-Virus R0 quarantine, and Colosseum collusion auditing"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Dico Angelo (Metaventions AI)" },
+]
+keywords = [
+    "evolutionary-computation",
+    "nsga2",
+    "ai-agents",
+    "quantitative-finance",
+    "adversarial-robustness",
+    "pareto-optimization",
+    "benjamini-hochberg",
+]
+dependencies = []
+
+[project.scripts]
+darwin-immune = "darwin_immune.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+indent-style = "space"
+quote-style = "double"

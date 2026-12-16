@@ -1,0 +1,229 @@
+"""Command-line interface for darwin-immune-compiler.
+
+Commands:
+  darwin-immune demo <harness|quant> [--generations 25] [--population 24] [--seed 42] [--out-dir P] [--open] [--json]
+  darwin-immune red-team [--domain harness|quant|all] [--seed 42] [--json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+from typing import Sequence
+
+from .adapters.agent_harness import AgentHarnessAdapter
+from .adapters.quant_factors import QuantFactorAdapter
+from .core import DomainAdapter, evolve_domain
+from .immune import sanitize_text, to_dict
+from .observatory import render_observatory
+
+
+def _make_adapter(domain: str, *, seed: int = 42) -> DomainAdapter:
+    if domain == "harness":
+        return AgentHarnessAdapter(seed=seed)
+    if domain == "quant":
+        return QuantFactorAdapter(seed=seed)
+    raise ValueError(f"Unsupported domain: {domain}")
+
+
+def _open_in_browser(path: Path) -> None:
+    resolved = path.resolve()
+    if sys.platform == "darwin":
+        subprocess.run(["open", str(resolved)], check=False)
+    elif sys.platform.startswith("linux"):
+        subprocess.run(["xdg-open", str(resolved)], check=False)
+    else:
+        webbrowser.open(resolved.as_uri())
+
+
+def _emit_json(payload: object) -> None:
+    print(sanitize_text(json.dumps(payload, indent=2, sort_keys=False)))
+
+
+def _fmt_cost(val: float) -> str:
+    return f"{val:,.0f}" if abs(val) >= 100.0 else f"{val:.2f}"
+
+
+def _cmd_demo(args: argparse.Namespace) -> int:
+    adapter = _make_adapter(args.domain, seed=args.seed)
+    out_dir = Path(args.out_dir) if args.out_dir else (Path("out") / args.domain)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    evolution = evolve_domain(
+        adapter,
+        generations=args.generations,
+        population_size=args.population,
+        seed=args.seed,
+    )
+    red_team = adapter.run_red_team()
+
+    evo_path = out_dir / "evolution.json"
+    rt_path = out_dir / "red_team.json"
+    html_path = out_dir / "observatory.html"
+
+    evo_json = sanitize_text(json.dumps(to_dict(evolution), indent=2, sort_keys=False))
+    rt_json = sanitize_text(json.dumps(to_dict(red_team), indent=2, sort_keys=False))
+    evo_path.write_text(evo_json + "\n", encoding="utf-8")
+    rt_path.write_text(rt_json + "\n", encoding="utf-8")
+    render_observatory(evolution, red_team, out_path=html_path)
+
+    if args.open:
+        _open_in_browser(html_path)
+
+    if args.json:
+        _emit_json(
+            {
+                "domain": args.domain,
+                "evolution": to_dict(evolution),
+                "red_team": to_dict(red_team),
+                "out_dir": str(out_dir),
+                "evolution_json_path": str(evo_path),
+                "red_team_json_path": str(rt_path),
+                "observatory_html_path": str(html_path),
+            }
+        )
+        return 0
+
+    base = evolution.baseline or {}
+    bal = evolution.champion_balanced or {}
+    lean = evolution.champion_ultra_lean or {}
+    zero = evolution.champion_zero_contagion or {}
+    base_cost = float(base.get("cost", 0.0))
+    bal_cost = float(bal.get("cost", 0.0))
+    cost_cut = ((base_cost - bal_cost) / base_cost * 100.0) if base_cost > 1e-9 else 0.0
+
+    print(f"Darwin-Immune Demo Complete: {sanitize_text(evolution.domain_title)}")
+    print(
+        f"  Run ID          : {sanitize_text(evolution.run_id)} | "
+        f"Gen {evolution.generations} x Pop {evolution.population_size} (seed={evolution.seed})"
+    )
+    print(
+        f"  3D Hypervolume  : {evolution.initial_hypervolume:.6f} -> "
+        f"{evolution.final_hypervolume:.6f} (+{evolution.hypervolume_gain_pct:.2f}%) "
+        f"vs Null {evolution.random_null_final_hypervolume:.6f} "
+        f"(beats_random={evolution.beats_random_search})"
+    )
+    print(
+        f"  Pareto Front    : {len(evolution.pareto_front)} candidates | "
+        f"Baseline cost={_fmt_cost(base_cost)}, quality={float(base.get('quality', 0.0)):.3f}, "
+        f"R0={float(base.get('contagion', 0.0)):.2f}"
+    )
+    print(
+        f"  Balanced Champ  : cost={_fmt_cost(bal_cost)} (-{cost_cut:.2f}%), "
+        f"quality={float(bal.get('quality', 0.0)):.3f}, "
+        f"R0={float(bal.get('contagion', 0.0)):.2f}, "
+        f"invariant={float(bal.get('invariant_score', 0.0)) * 100.0:.1f}%"
+    )
+    print(
+        f"  Ultra-Lean      : cost={_fmt_cost(float(lean.get('cost', 0.0)))}, "
+        f"quality={float(lean.get('quality', 0.0)):.3f}, "
+        f"R0={float(lean.get('contagion', 0.0)):.2f}"
+    )
+    print(
+        f"  Zero-Contagion  : cost={_fmt_cost(float(zero.get('cost', 0.0)))}, "
+        f"quality={float(zero.get('quality', 0.0)):.3f}, "
+        f"R0={float(zero.get('contagion', 0.0)):.2f}"
+    )
+    print(
+        f"  Red-Team Suite  : {red_team.intercepted_count}/{red_team.total_attacks} "
+        f"{red_team.verdict} ({red_team.survival_rate_pct:.1f}%)"
+    )
+    print(f"  Observatory     : {sanitize_text(html_path)}")
+    return 0
+
+
+def _cmd_red_team(args: argparse.Namespace) -> int:
+    domains = ["harness", "quant"] if args.domain == "all" else [args.domain]
+    reports = [_make_adapter(d, seed=args.seed).run_red_team() for d in domains]
+    all_ok = all(r.verdict == "IMMUNE_CERTIFIED" for r in reports)
+
+    if args.json:
+        if len(reports) == 1:
+            _emit_json(to_dict(reports[0]))
+        else:
+            total_attacks = sum(r.total_attacks for r in reports)
+            intercepted = sum(r.intercepted_count for r in reports)
+            _emit_json(
+                {
+                    "domain": "all",
+                    "all_immune_certified": all_ok,
+                    "total_attacks": total_attacks,
+                    "intercepted_count": intercepted,
+                    "survival_rate_pct": round((intercepted / max(1, total_attacks)) * 100.0, 2),
+                    "reports": [to_dict(r) for r in reports],
+                }
+            )
+        return 0 if all_ok else 1
+
+    for rep in reports:
+        print(
+            f"Adversarial Immune Red-Team [{rep.domain}]: "
+            f"{rep.intercepted_count}/{rep.total_attacks} {rep.verdict} "
+            f"({rep.survival_rate_pct:.1f}%)"
+        )
+        for atk in rep.attacks:
+            tag = "INTERCEPTED" if atk.intercepted else "BREACHED"
+            print(
+                f"  - [{tag}] {sanitize_text(atk.attack_id)} {sanitize_text(atk.name)} "
+                f"({sanitize_text(atk.paper_ref)}, {atk.duration_ms:.2f} ms): "
+                f"{sanitize_text(atk.observed_signal)}"
+            )
+    return 0 if all_ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="darwin-immune",
+        description=(
+            "Darwin-Immune Evolutionary Compiler: domain-agnostic 3D NSGA-II Pareto "
+            "evolution with adversarial immune gates and Black Amethyst Observatory."
+        ),
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_demo = sub.add_parser(
+        "demo",
+        help="Run 25-generation Darwin-Immune evolution, 5-vector red-team, and Observatory.",
+    )
+    p_demo.add_argument(
+        "domain",
+        choices=("harness", "quant"),
+        help="Built-in DomainAdapter demo to run (harness or quant).",
+    )
+    p_demo.add_argument("--generations", type=int, default=25, help="NSGA-II generations (default: 25).")
+    p_demo.add_argument("--population", type=int, default=24, help="Population size (default: 24).")
+    p_demo.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    p_demo.add_argument("--out-dir", help="Output directory for JSON artifacts and observatory.html.")
+    p_demo.add_argument("--open", action="store_true", help="Open observatory.html in the default browser.")
+    p_demo.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_demo.set_defaults(func=_cmd_demo)
+
+    p_rt = sub.add_parser(
+        "red-team",
+        help="Execute 5-vector adversarial immune red-team attacks across adapters.",
+    )
+    p_rt.add_argument(
+        "--domain",
+        choices=("harness", "quant", "all"),
+        default="all",
+        help="Domain adapter(s) to red-team (default: all).",
+    )
+    p_rt.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    p_rt.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_rt.set_defaults(func=_cmd_red_team)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

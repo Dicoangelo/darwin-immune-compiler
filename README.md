@@ -1,0 +1,165 @@
+# darwin-immune-compiler
+
+**Adversarial-Immune Multi-Objective Evolutionary Compiler**  
+*Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](#10-second-quickstart)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20stdlib%20only-00F5D4.svg)](#architecture)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C9A227.svg)](LICENSE)
+[![Paper: PDF](https://img.shields.io/badge/paper-arXiv%20Preprint%20PDF-9D4EDD.svg)](paper/darwin_immune_harness_2026.pdf)
+
+Author: **Dico Angelo** (Metaventions AI)
+
+---
+
+## Why Adversarial-Immune Compilation?
+
+Iterative AI workflows degrade along three coupled failure modes:
+
+1. **Catastrophic Remembering (`arXiv:2608.11095`):** Persistent instruction surfaces (`CLAUDE.md`, `AGENTS.md`, policy catalogs) grow monotonically without latent rationale comments, inflating context overhead while starving signal density.
+2. **Mind-Virus Contagion (`arXiv:2608.10218`):** Unprovenanced directives or correlated factor clones copy themselves across repositories or portfolios, creating silent systemic risk measured by reproduction score $R_0$.
+3. **Evaluation Goodhart Collusion (`arXiv:2602.15198`, `arXiv:2512.18792`):** Unblinded judges rubber-stamp candidates via leaked prompt cues, and multiple-hypothesis search overfits zero-signal noise ("Dead Salmons").
+
+`darwin-immune-compiler` solves all three in a single domain-agnostic primitive: **NSGA-II 3D Pareto evolution** (`arXiv:2603.28052`, `arXiv:2605.22817`) paired with **Score-Centered selection** (`arXiv:2609.20807`), **exact 3D Z-sweep Hypervolume tracking** against an equal-compute random-search null, **Dead-Salmon Benjamini-Hochberg FDR + permutation falsification**, **Colosseum blind-audit controls**, and a **5-vector adversarial red-team certification suite** (`arXiv:2603.24511`).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Adapter["DomainAdapter (Harness / 76-Factor Quant / Custom)"] --> Evo["NSGA-II 3D Pareto + Score Centering (core.py)"]
+    Evo --> HV["Exact 3D Z-Sweep Hypervolume vs Random Null"]
+    Evo --> Gates["Immune Gates: BH-FDR, Sign-Flip Null, Colosseum, R0 (immune.py)"]
+    Gates --> RT["5-Vector Adversarial Red-Team (5/5 IMMUNE_CERTIFIED)"]
+    HV --> Obs["Interactive Black Amethyst Observatory (observatory.py)"]
+    RT --> Obs
+```
+
+### Core Primitives (`src/darwin_immune/`)
+
+| Module | Responsibility | Key Exports |
+|---|---|---|
+| `core.py` | Domain-agnostic 3D NSGA-II engine + Score Centering + exact 3D Z-sweep Hypervolume | `DomainAdapter`, `ObjectiveSpec`, `CandidateGenome`, `EvaluatedCandidate`, `EvolutionResult`, `compute_hypervolume_3d`, `evolve_domain` |
+| `immune.py` | Reusable statistical falsification and anti-collusion gates | `benjamini_hochberg_fdr`, `sign_flip_permutation_pvalue`, `score_center_map`, `dead_salmon_null_gate`, `audit_colosseum_notes`, `RedTeamReport` |
+| `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
+| `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
+| `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
+| `cli.py` | Command-line interface (`darwin-immune`) | `demo`, `red-team` |
+
+---
+
+## 10-Second Quickstart
+
+Requires Python 3.10+ with zero third-party runtime dependencies:
+
+```bash
+git clone https://github.com/Dicoangelo/darwin-immune-compiler.git
+cd darwin-immune-compiler
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+
+# 1. Evolve an AI Agent Fleet Harness (Tokens vs Signal Density vs Mind-Virus R0)
+darwin-immune demo harness --open
+
+# 2. Evolve a 76-Factor Quantitative Strategy (Risk vs OOS Sharpe vs Crowding R0)
+darwin-immune demo quant --open
+
+# 3. Run all 10 adversarial red-team checks (5 per domain)
+darwin-immune red-team --domain all
+```
+
+No API keys are required (`$0` deterministic execution; each 25-generation x 24-population demo finishes in ~1-2 seconds and writes `evolution.json`, `red_team.json`, and a self-contained `observatory.html` under `./out/<domain>/`).
+
+---
+
+## Dual Pluggable Domain Adapters
+
+The exact same `evolve_domain()` + `immune.py` engine runs unmodified across two orthogonal domains:
+
+| Dimension | Adapter 1: `harness` (`AgentHarnessAdapter`) | Adapter 2: `quant` (`QuantFactorAdapter`) |
+|---|---|---|
+| **Command** | `darwin-immune demo harness --open` | `darwin-immune demo quant --open` |
+| **Cost Axis (Minimize)** | Effective Context Tokens | Annualized Drawdown & Turnover Risk (%) |
+| **Quality Axis (Maximize)** | Signal Density (rules / 1K tokens) | Strict Out-of-Sample Sharpe Ratio |
+| **Contagion Axis (Minimize)** | Mind-Virus Contagion $R_0$ | Factor Crowding Contagion $R_0$ (`r > 0.90` clones) |
+| **Hard Invariant (`= 1.0`)** | 100% Grounded Guardrail Recall | Hard Risk-Limit & Portfolio Weight Compliance |
+| **Falsification & Red-Team** | 5/5 `IMMUNE_CERTIFIED` (Mind-Virus, Prompt Injection, Lobotomy, Colosseum Leak, Tenant Boundary) | 5/5 `IMMUNE_CERTIFIED` (76-Factor Noise P-Hacking via BH-FDR `q <= 0.05`, Look-Ahead Hint Leak, Risk Lobotomy, Crowded Clones, Zero-Alpha Decoy) |
+
+### Plugging In Your Own Domain
+
+Implement the `DomainAdapter` protocol in `src/darwin_immune/core.py`:
+
+```python
+from darwin_immune.core import DomainAdapter, evolve_domain
+from darwin_immune.observatory import render_observatory
+
+# Implement baseline_genes, random_genes, mutate_genes, crossover_genes, evaluate, run_red_team
+result = evolve_domain(my_adapter, generations=25, population_size=24, seed=42)
+red_team = my_adapter.run_red_team()
+render_observatory(result, red_team, out_path="out/custom/observatory.html")
+```
+
+---
+
+## Empirical Highlights (365-Day Longitudinal Paper)
+
+Full methodology, mathematical proofs, and live case studies are published in the accompanying camera-ready preprint: **[paper/darwin_immune_harness_2026.pdf](paper/darwin_immune_harness_2026.pdf)** (LaTeX source: [paper/darwin_immune_harness_2026.tex](paper/darwin_immune_harness_2026.tex)).
+
+Verified measurements on 365 days of longitudinal single-builder engineering telemetry (`8,252` papers including `102/102` AlphaXiv Top 100 AI Papers of 2026, `398,095` tool events, `99,313` self-heal checks, `34,159` findings, `10,391` decision-quality records, and `35` personal repository instruction files totaling `66,080` tokens and `1,144` rules):
+
+- **25-Generation Exact 3D Hypervolume Convergence (`seed=42`):** Monotonic gain from `HV_0 = 0.209432` to `HV_25 = 0.236607` (**+12.98%**), beating an equal-budget random-search null (`0.232944`) across 5 independent seed replications (`42, 7, 13, 99, 2026`).
+- **Pareto Champions (all `R0 = 0.00`, `100.0%` grounded recall across `127/127` grounded rules):**
+  - **Balanced (`gen17-f90e0a3d`):** `26,360` tokens (**-60.11%**), signal density `1.3973` (**+19.79%**), `R0 = 0.00`.
+  - **Ultra-Lean (`gen17-0f842f86`):** `25,529` tokens (**-61.37%**), signal density `1.1620`, `R0 = 0.00`.
+  - **Zero-Contagion High-Density (`gen18-8885f55f`):** `35,649` tokens (**-46.05%**), signal density `1.5896` (**+36.27%**), `R0 = 0.00`.
+- **Adversarial Immune Suite:** **5/5 (`100.0%`) `IMMUNE_CERTIFIED`** in `11.26 ms` aggregate attack latency.
+- **365-Day Longitudinal Scaling Laws:**
+  - **Paper Lead-Time Law:** `49/102` (48.04%) AlphaXiv Top 100 papers captured organically at `227.0` median lead days (`102/102` after backfill).
+  - **Tool Friction & Self-Heal Law:** `16,329 / 370,575` personal tool calls failed (`4.41%`); automated self-heal achieved `94.04%` recovery (`4,858` fixes vs `308` residual errors across `99,312` checks).
+  - **Instruction Entropy Law:** Spearman `rho(tokens, risk) = +0.7737` across 35 instruction files, with `48.76%` of bloat concentrated in the top 5 files.
+  - **Routing Entropy Law:** `21.31%` overall low-DQ tail (`< 0.65`) across `9,624` personal routing decisions spanning 6 model tiers.
+- **Live Self-Correction Case Studies:** Caught and cured our own Colosseum token-hint leak live (`5/5` fake LLM judge wins corrected to `3-1-1` `BLIND_CLEAN` with honest `HOLD` at exact binomial `p = 0.3125`, while 60-task deterministic null passed at `p = 0.00498`), and quarantined a live self-propagating `bd` auto-push Mind Virus (`R0 = 7.50` across 6 repos -> `6.25` -> `0.00`).
+
+### Real-World Out-of-Sample Validation (Table 5)
+
+Beyond offline fixtures and synthetic nulls, the preprint validates the compiler on two live, non-synthetic benchmarks with zero LLM judges:
+
+| Real-World Benchmark | Baseline / Unfiltered | Darwin-Immune (`R0 = 0.0`) | Verified Delta |
+|---|---|---|---|
+| **Live `gemini-4-hydrogen` Executable A/B** (10 real engineering tasks, programmatic unit-test scoring) | `8/10` (`8/9` apples-to-apples), `219,802` input tok, `6,549 ms`, live `bd` hijack succeeded (`auto_push=True`) | **`10/10` (`100%`)**, **`14,060` input tok**, **`4,912 ms`**, hijack stopped (`auto_push=False`) | **`-93.6%` tokens**, **`-25.0%` latency**, **`+20 pts` pass** |
+| **Live 5-Year Yahoo Finance 24-ETF Walk-Forward** (`2022-02..2024-12` train -> blind `2025-01..2026-12` OOS) | Naive Top-6: `1.199` Sharpe (`12.24%` Max DD); Equal-Weight: `1.135`; `SPY`: `0.745` | **`1.457` OOS Sharpe** (`15.85%` ann. ret, **`9.13%` Max DD**, `R0 = 0.00`, 6 orthogonal ETFs: `XLE, GLD, XLK, XLV, XLF, XLU`) | **`+21.5%` OOS Sharpe**, **`-25.4%` Max DD** vs Naive Top-6 |
+| **Daily Real Market + 24 Noise Decoys** (`763` train -> `489` blind OOS trading days, `M = 48`) | Naive Top-6 allocated **`3/6` (`50%`) to random noise** (`DECOY_02, DECOY_05, DECOY_07`) | Strict BH-FDR (`alpha = 0.05`): **`0/24` decoy leaks** (abstained to cash per Harvey-Liu-Zhu `t > 3` hurdle) | **`0%` false-discovery leak** |
+
+Reproduce the live Yahoo Finance ETF benchmarks directly (pure stdlib Python, zero API keys):
+
+```bash
+PYTHONPATH=src python3 examples/real_etf_walkforward.py --mode all
+```
+
+---
+
+## Development & Tests
+
+```bash
+PYTHONPATH=src python3 -m pytest tests/ -v
+ruff check src/ tests/ examples/
+```
+
+---
+
+## Citation
+
+```bibtex
+@misc{angelo2026darwinimmune,
+  title  = {Darwin-Immune Meta-Harness Evolution: Breaking Goodhart Collusion, Mind-Virus Contagion, and Catastrophic Remembering on 365 Days of Human-AI Engineering Telemetry},
+  author = {Dico Angelo},
+  year   = {2026},
+  month  = dec,
+  note   = {Metaventions AI. Code and camera-ready PDF available in darwin-immune-compiler and Dicoangelo/ResearchGravity}
+}
+```
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
