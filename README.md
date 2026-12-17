@@ -170,6 +170,18 @@ Reproduce the full deterministic 4-arm v2 benchmark (`$0`, pure stdlib):
 python3 examples/bicameral_continual_benchmark.py
 ```
 
+### POLYTOPE-ORACLE Live CLI (Polymarket + Kalshi, `dryRun: true`)
+
+Fetch live public read-only Polymarket Gamma + Kalshi trade-api/v2 quotes, check cross-event Frechet-Boole coherence (`IMPLIES`, `MUTEX`, `CONJUNCTION`), enforce fractional-Kelly + Crowding `R0 = 0.0`, and write a tamper-evident **SHA-256 Pre-Commit Forecast Receipt** (`out/polytope_precommit_receipt.json`) with zero external dependencies:
+
+```bash
+# Live Polymarket + Kalshi scan (4s timeout, automatic fallback if offline)
+PYTHONPATH=src python3 examples/polytope_oracle_live.py
+
+# Deterministic offline mode using the verified 6-node snapshot
+PYTHONPATH=src python3 examples/polytope_oracle_live.py --offline --capital 100000
+```
+
 ---
 
 ## Development & Tests
