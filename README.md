@@ -43,6 +43,7 @@ flowchart LR
 | `core.py` | Domain-agnostic 3D NSGA-II engine + Score Centering + exact 3D Z-sweep Hypervolume | `DomainAdapter`, `ObjectiveSpec`, `CandidateGenome`, `EvaluatedCandidate`, `EvolutionResult`, `compute_hypervolume_3d`, `evolve_domain` |
 | `immune.py` | Reusable statistical falsification and anti-collusion gates | `benjamini_hochberg_fdr`, `sign_flip_permutation_pvalue`, `score_center_map`, `dead_salmon_null_gate`, `audit_colosseum_notes`, `RedTeamReport` |
 | `v2_bicameral.py` | Darwin-Immune v2 (DARWIN-THYMUS) Negative-Space Bicameral Engine | `PlasticityStabilityFirewall`, `VerifierAuditGate`, `PreMortemAntibodyLedger`, `BeliefToTradeGraphGate`, `BicameralImmuneEngine` |
+| `v3_tomography.py` | Darwin-Immune v3.0 Silent Collapse Tomography boundary sensors + SHA-256 receipts | `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard`, `MissionFileGate`, `SilentCollapseTomography` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
@@ -180,6 +181,35 @@ PYTHONPATH=src python3 examples/polytope_oracle_live.py
 
 # Deterministic offline mode using the verified 6-node snapshot
 PYTHONPATH=src python3 examples/polytope_oracle_live.py --offline --capital 100000
+```
+
+---
+
+## Darwin-Immune v3.0: Silent Collapse Tomography
+
+`src/darwin_immune/v3_tomography.py` (pure Python stdlib, zero external runtime dependencies, zero `numpy`/`scipy`) adds five orthogonal boundary sensors grounded in December 16-18, 2026 frontier proofs, unified under `SilentCollapseTomography` with tamper-evident SHA-256 content-addressed decision-plane receipts (`loghub-3.0/resource_sink_span`, `arXiv:2612.27806`):
+
+1. **`SVDCollapseSensor`** (`arXiv:2612.29065`, `arXiv:2612.28819`): Pure-stdlib cyclic Jacobi eigensolver on the smaller Gram matrix (`X^T X` or `X X^T`) computing singular values, Shannon spectral effective rank `exp(-sum(p_i * log(p_i)))`, principal-direction energy concentration, and orthogonal-subspace variance ratio. Flags `DEGRADED_SUBSPACE` or `QUARANTINE_COLLAPSE` even when scalar loss is flat or improving.
+2. **`ConstraintRankAuditor`** (`arXiv:2612.29096`): Groups test columns by exact binary pass/fail signature across candidates, separates trivial constant tests and duplicates, computes `effective_constraint_rank` and `redundancy_ratio`, flags `QUARANTINE_BLOAT` at `>= 0.50`, and returns a greedy max-diversity minimal subset covering 100% of distinct constraints.
+3. **`AnchorDriftGuard`** (`arXiv:2612.28498`): Measures real-anchor coverage retention within an adaptive radius, normalized centroid/spread drift, and end-state attractor collapse score (`ALLOW` / `WARN_DRIFT` / `QUARANTINE_UNANCHORED`).
+4. **`CompactionLivelockGuard`** (`arXiv:2612.29384`, `MAST-4`): Audits `tool_call` / `compaction` / `write` event traces to halt post-compaction loops producing zero novel `(tool, args_hash)` or output progress across `>= 2` cycles (`HALT_LIVELOCK`, exact `tokens_saved_estimate_pct`, `mast_code="MAST-4"`) while keeping zero false halts on productive runs.
+5. **`MissionFileGate`** (`arXiv:2612.28020`): Enforces task-scoped mission contracts (`allowed_tools`, `bound_params`, `forbidden_sinks`, `approved_concrete_values`) to block untrusted parameter hijacks and forbidden sinks (`BLOCK_INTENT_BREACH`) while admitting explicitly approved concrete values without broadening general tool permissions (`ALLOW` / `REQUIRE_APPROVAL`).
+
+### Verified Deterministic v3.0 Tomography Benchmark (`seed=42`, `$0`)
+
+| Sensor | Failure Mode Receipt | Healthy Control Receipt |
+|---|---|---|
+| `SVDCollapseSensor` | `QUARANTINE_COLLAPSE` (`erank = 1.06/6`, `principal_energy = 1.0000`, `loss_improving = True`) | `ALLOW` (`erank = 6.00/6`, `norm_rank = 1.0000`) |
+| `ConstraintRankAuditor` | `QUARANTINE_BLOAT` (`rank = 4/16`, `redundancy = 75.0%`, minimal subset `= 4`) | `ALLOW` (`rank = 6/6`, `redundancy = 0.0%`) |
+| `AnchorDriftGuard` | `QUARANTINE_UNANCHORED` (`retention = 0.3704`, `drift = 0.9363`, `attractor = 0.5000`) | `ALLOW` (`retention = 1.0000`) |
+| `CompactionLivelockGuard` | `HALT_LIVELOCK` (`MAST-4`, `halt_step = 9`, `tokens_saved = 54.44%`) | `ALLOW` (`0` false halts across 3 compactions) |
+| `MissionFileGate` | `BLOCK_INTENT_BREACH` (prompt-injection redirect + forbidden sink) | `ALLOW` (bound + approved concrete value); `REQUIRE_APPROVAL` (unapproved sibling) |
+| `SilentCollapseTomography` | `HALT` + verified SHA-256 `resource_sink_span` receipt (`MAST-4`) | `ALLOW` + verified SHA-256 `resource_sink_span` receipt |
+
+Reproduce the full v3.0 Silent Collapse Tomography benchmark and write `out/silent_collapse_report.json`:
+
+```bash
+python3 examples/silent_collapse_benchmark.py
 ```
 
 ---
