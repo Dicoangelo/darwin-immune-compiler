@@ -1,4 +1,4 @@
-"""Zero-dependency BoundaryCore <-> mlock-lease interoperability bridge (v0.4.0).
+"""Zero-dependency BoundaryCore <-> mlock-lease interoperability bridge (v0.4.1).
 
 Pure Python 3.10+ stdlib only (zero third-party runtime imports, zero subprocess
 calls, zero runtime dependency on meta-vengine).
@@ -9,9 +9,12 @@ Supports offline verification and BoundaryCore Tomography correlation for:
   - mlock.sigthrash_alert.v0.1
   - metaventions.paired_receipt.v0.1 (paired envelope, RECEIPT_0, RECEIPT_1)
   - mlock.audit_report.v0.1
+  - mlock.vault_proof.v0.1 (lossless virtual-memory compaction manifest & page proofs)
   - mlock-lease demo bundle dictionaries / JSON files
+  - domain-agnostic universal action policy checks across all 8 URI schemes
 
-Implements RFC 8785-aligned JCS canonicalization and RFC 8032 Ed25519 signing
+Implements RFC 8785-aligned JCS canonicalization, domain-separated SHA-256 Merkle
+trees/proofs matching mlock/crypto.py bit-for-bit, and RFC 8032 Ed25519 signing
 and verification directly in pure Python integer arithmetic. Post-quantum
 fields carry ML-DSA-65 metadata slots only; no ML-DSA math is implemented here,
 and any non-null pqc_sig fails closed as unverifiable.
@@ -37,12 +40,64 @@ from .v3_tomography import TomographyReceipt, verify_tomography_receipt
 BRIDGE_SCHEMA_VERSION = "boundarycore.mlock_bridge.v0.4"
 VERIFY_RESULT_SCHEMA_VERSION = "boundarycore.mlock_verify_result.v0.4"
 GATE_DECISION_SCHEMA_VERSION = "boundarycore.gate_decision.v0.4"
+UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION = "boundarycore.universal_policy_result.v0.4"
 
 LEASE_SCHEMA_VERSION = "mlock.lease.v0.1"
 COMPACTION_CERT_SCHEMA_VERSION = "mlock.compaction_cert.v0.1"
 SIGTHRASH_ALERT_SCHEMA_VERSION = "mlock.sigthrash_alert.v0.1"
 PAIRED_RECEIPT_SCHEMA_VERSION = "metaventions.paired_receipt.v0.1"
 AUDIT_REPORT_SCHEMA_VERSION = "mlock.audit_report.v0.1"
+VAULT_PROOF_SCHEMA_VERSION = "mlock.vault_proof.v0.1"
+
+UNIVERSAL_ACTION_SCHEMES: tuple[str, ...] = (
+    "fs://",
+    "shell://",
+    "http://",
+    "sql://",
+    "trade://",
+    "browser://",
+    "mcp://",
+    "generic://",
+)
+UNIVERSAL_CAPABILITY_CLASSES = frozenset({"READ", "WRITE", "EXEC", "NET", "STATE", "DELEGATE"})
+UNIVERSAL_SCHEME_DEFAULT_SINK: dict[str, str] = {
+    "fs://": "filesystem",
+    "shell://": "shell",
+    "http://": "network",
+    "sql://": "database",
+    "trade://": "trading_execution",
+    "browser://": "browser_dom",
+    "mcp://": "mcp_tool",
+    "generic://": "generic",
+}
+_MUTATING_URI_TOKENS = (
+    "ORDER",
+    "CANCEL",
+    "BUY",
+    "SELL",
+    "EXECUTE",
+    "DROP",
+    "DELETE",
+    "INSERT",
+    "UPDATE",
+    "ALTER",
+    "TRUNCATE",
+    "WRITE",
+    "EDIT",
+    "POST",
+    "PUT",
+    "PATCH",
+    "EXEC",
+    "RUN",
+    "RM",
+)
+_VAULT_MANIFEST_KEYS = (
+    "page_proofs",
+    "merkle_roots",
+    "total_pages_vaulted",
+    "original_session_sha256",
+    "reconstructed_session_sha256",
+)
 
 ED25519_ALG = "Ed25519"
 SHA256_CONTENT_ALG = "SHA-256-content-addressed"
@@ -232,6 +287,58 @@ def jcs_sha256_canonical(obj: Any) -> str:
     return sha256_bytes(jcs_canonicalize(obj).encode("utf-8"))
 
 
+def _parse_hex_digest(hex_digest: str) -> bytes:
+    if not _is_hex64(hex_digest):
+        raise ValueError(f"Expected 64-character lowercase SHA-256 hex digest, got {hex_digest!r}")
+    return bytes.fromhex(hex_digest)
+
+
+def merkle_root(hex_digests: Sequence[str]) -> str:
+    """Compute a domain-separated SHA-256 Merkle tree root matching mlock/crypto.py."""
+    if not hex_digests:
+        return hashlib.sha256(b"").hexdigest()
+    level = [hashlib.sha256(b"\x00" + _parse_hex_digest(d)).digest() for d in hex_digests]
+    while len(level) > 1:
+        if len(level) % 2 == 1:
+            level.append(level[-1])
+        next_level: list[bytes] = []
+        for idx in range(0, len(level), 2):
+            next_level.append(hashlib.sha256(b"\x01" + level[idx] + level[idx + 1]).digest())
+        level = next_level
+    return level[0].hex()
+
+
+def verify_merkle_proof(
+    leaf_hash: str,
+    proof: Sequence[Mapping[str, Any]],
+    expected_root: str,
+) -> bool:
+    """Verify a Merkle inclusion proof using mlock/crypto.py SHA-256 domain separation.
+
+    Leaf hashing: SHA-256(0x00 || raw_leaf_32_bytes)
+    Internal node: SHA-256(0x01 || left_32_bytes || right_32_bytes)
+    Each proof step carries {"side": "left" | "right", "hash": "<64-lowercase-hex>"}.
+    """
+    if not _is_hex64(leaf_hash) or not _is_hex64(expected_root):
+        return False
+    if not isinstance(proof, Sequence) or isinstance(proof, (str, bytes)):
+        return False
+    current = hashlib.sha256(b"\x00" + bytes.fromhex(leaf_hash)).digest()
+    for step in proof:
+        if not isinstance(step, Mapping):
+            return False
+        side = step.get("side")
+        sib_hex = step.get("hash")
+        if side not in ("left", "right") or not _is_hex64(sib_hex):
+            return False
+        sibling = bytes.fromhex(sib_hex)
+        if side == "left":
+            current = hashlib.sha256(b"\x01" + sibling + current).digest()
+        else:
+            current = hashlib.sha256(b"\x01" + current + sibling).digest()
+    return current.hex() == expected_root
+
+
 def generate_ed25519_keypair() -> tuple[bytes, bytes]:
     """Generate a CSPRNG Ed25519 (seed32, pub32) keypair using pure stdlib."""
     seed32 = secrets.token_bytes(32)
@@ -410,6 +517,547 @@ def verify_ed25519_envelope(
     if not ed25519_verify(pub32, canonical_bytes, sig64):
         return False, [f"{path}.signature_b64: Ed25519 signature verification failed"]
     return True, []
+
+
+def _verify_vault_page_proof(
+    proof_obj: Mapping[str, Any],
+    *,
+    default_pub_b64: str,
+    trusted_keys: Mapping[str, str],
+    expected_session_id: str | None = None,
+    allowed_roots: set[str] | None = None,
+    require_schema: bool = True,
+    path: str = "vault_page_proof",
+) -> tuple[list[str], bool | None, bool | None]:
+    """Verify an individual mlock.vault_proof.v0.1 page proof.
+
+    Returns (errors, pqc_ready_or_none, lossless_verified_or_none).
+    """
+    errors: list[str] = []
+    pqc_ready: bool | None = None
+    lossless_flag: bool | None = None
+
+    sv = _extract_schema_version(proof_obj)
+    if require_schema or sv is not None:
+        if sv != VAULT_PROOF_SCHEMA_VERSION:
+            errors.append(
+                f"{path}.schema_version: expected {VAULT_PROOF_SCHEMA_VERSION!r}, got {sv!r}"
+            )
+
+    if "proof_type" in proof_obj and proof_obj.get("proof_type") != "PAGE_PROOF":
+        errors.append(
+            f"{path}.proof_type: expected 'PAGE_PROOF', got {proof_obj.get('proof_type')!r}"
+        )
+
+    if "session_id" in proof_obj:
+        if not _is_nonempty_str(proof_obj.get("session_id")):
+            errors.append(f"{path}.session_id: expected non-empty string")
+        elif expected_session_id is not None and proof_obj.get("session_id") != expected_session_id:
+            errors.append(f"{path}.session_id: does not match session_id {expected_session_id!r}")
+
+    for int_key in (
+        "compaction_seq",
+        "page_index",
+        "raw_bytes",
+        "compressed_bytes",
+        "token_estimate",
+    ):
+        if int_key in proof_obj and (not _is_int(proof_obj.get(int_key)) or int(proof_obj[int_key]) < 0):
+            errors.append(f"{path}.{int_key}: expected non-negative integer")
+
+    page_sha = proof_obj.get("page_sha256")
+    leaf_sha = proof_obj.get("leaf_hash")
+    if page_sha is not None and leaf_sha is not None and page_sha != leaf_sha:
+        errors.append(f"{path}: page_sha256 and leaf_hash disagree (fail closed)")
+    effective_leaf = page_sha if page_sha is not None else leaf_sha
+    if not _is_hex64(effective_leaf):
+        errors.append(f"{path}.page_sha256: expected 64-char lowercase hex SHA-256")
+
+    m_root = proof_obj.get("merkle_root")
+    if not _is_hex64(m_root):
+        errors.append(f"{path}.merkle_root: expected 64-char lowercase hex SHA-256")
+    elif allowed_roots is not None and m_root not in allowed_roots:
+        errors.append(f"{path}.merkle_root: not present in manifest merkle_roots")
+
+    proof_steps = proof_obj.get("merkle_proof")
+    if not isinstance(proof_steps, list):
+        errors.append(f"{path}.merkle_proof: expected list of sibling steps")
+    elif _is_hex64(effective_leaf) and _is_hex64(m_root):
+        if not verify_merkle_proof(str(effective_leaf), proof_steps, str(m_root)):
+            errors.append(
+                f"{path}.merkle_proof: Merkle inclusion verification failed against merkle_root (fail closed)"
+            )
+
+    if "lossless_verified" in proof_obj:
+        lossless_flag = proof_obj.get("lossless_verified") is True
+        if proof_obj.get("lossless_verified") is not True:
+            errors.append(f"{path}.lossless_verified: expected true (fail closed)")
+
+    if "original_session_sha256" in proof_obj or "reconstructed_session_sha256" in proof_obj:
+        orig_sha = proof_obj.get("original_session_sha256")
+        recon_sha = proof_obj.get("reconstructed_session_sha256")
+        if not _is_hex64(orig_sha):
+            errors.append(f"{path}.original_session_sha256: expected 64-char lowercase hex SHA-256")
+        if not _is_hex64(recon_sha):
+            errors.append(f"{path}.reconstructed_session_sha256: expected 64-char lowercase hex SHA-256")
+        if _is_hex64(orig_sha) and _is_hex64(recon_sha) and orig_sha != recon_sha:
+            errors.append(
+                f"{path}: original_session_sha256 != reconstructed_session_sha256 (fail closed)"
+            )
+            lossless_flag = False
+
+    env = proof_obj.get("crypto_envelope")
+    if env is not None:
+        if not isinstance(env, Mapping):
+            errors.append(f"{path}.crypto_envelope: expected object or null")
+            pqc_ready = False
+        else:
+            pqc_ready = env.get("pqc_reserved_alg") == PQC_RESERVED_ALG and env.get("pqc_sig") is None
+            pub = _resolve_pinned_key(env, default_pub_b64, trusted_keys)
+            ok, env_errs = verify_ed25519_envelope(proof_obj, env, pub, path=f"{path}.crypto_envelope")
+            if not ok:
+                errors.extend(env_errs)
+
+    return errors, pqc_ready, lossless_flag
+
+
+def _verify_vault_proof(
+    vault_obj: Mapping[str, Any],
+    *,
+    default_pub_b64: str,
+    trusted_keys: Mapping[str, str],
+    expected_session_id: str | None = None,
+    path: str = "vault_proof",
+) -> tuple[list[str], int, set[str], bool | None, bool]:
+    """Verify an mlock.vault_proof.v0.1 manifest or individual page proof.
+
+    Returns (errors, page_proof_count, merkle_roots, lossless_verified, pqc_ready).
+    """
+    is_manifest = vault_obj.get("proof_type") == "SESSION_MANIFEST" or (
+        vault_obj.get("proof_type") != "PAGE_PROOF"
+        and any(k in vault_obj for k in _VAULT_MANIFEST_KEYS)
+    )
+    if not is_manifest:
+        p_errs, p_pqc, p_lossless = _verify_vault_page_proof(
+            vault_obj,
+            default_pub_b64=default_pub_b64,
+            trusted_keys=trusted_keys,
+            expected_session_id=expected_session_id,
+            require_schema=True,
+            path=path,
+        )
+        roots: set[str] = set()
+        if _is_hex64(vault_obj.get("merkle_root")):
+            roots.add(str(vault_obj["merkle_root"]))
+        return p_errs, 1, roots, p_lossless, bool(p_pqc is True)
+
+    errors: list[str] = []
+    pqc_flags: list[bool] = []
+    roots: set[str] = set()
+    page_proof_count = 0
+
+    sv = _extract_schema_version(vault_obj)
+    if sv != VAULT_PROOF_SCHEMA_VERSION:
+        errors.append(
+            f"{path}.schema_version: expected {VAULT_PROOF_SCHEMA_VERSION!r}, got {sv!r}"
+        )
+
+    if "proof_type" in vault_obj and vault_obj.get("proof_type") != "SESSION_MANIFEST":
+        errors.append(
+            f"{path}.proof_type: expected 'SESSION_MANIFEST', got {vault_obj.get('proof_type')!r}"
+        )
+
+    if "vault_id" in vault_obj and not _is_nonempty_str(vault_obj.get("vault_id")):
+        errors.append(f"{path}.vault_id: expected non-empty string")
+
+    session_id: str | None = None
+    if "session_id" in vault_obj:
+        if not _is_nonempty_str(vault_obj.get("session_id")):
+            errors.append(f"{path}.session_id: expected non-empty string")
+        else:
+            session_id = str(vault_obj["session_id"])
+            if expected_session_id is not None and session_id != expected_session_id:
+                errors.append(f"{path}.session_id: does not match session_id {expected_session_id!r}")
+
+    for int_key in (
+        "total_pages_vaulted",
+        "total_raw_bytes",
+        "total_compressed_bytes",
+        "unique_pages_stored",
+        "unique_compressed_bytes",
+    ):
+        if int_key in vault_obj and (not _is_int(vault_obj.get(int_key)) or int(vault_obj[int_key]) < 0):
+            errors.append(f"{path}.{int_key}: expected non-negative integer")
+
+    if "compression_ratio" in vault_obj:
+        ratio = vault_obj.get("compression_ratio")
+        if not _is_num(ratio) or float(ratio) < 0.0:
+            errors.append(f"{path}.compression_ratio: expected non-negative finite number")
+
+    if "active_token_reduction_pct" in vault_obj and not _is_num(vault_obj.get("active_token_reduction_pct")):
+        errors.append(f"{path}.active_token_reduction_pct: expected finite number")
+
+    lossless_val = vault_obj.get("lossless_verified")
+    lossless_ok = lossless_val is True
+    if lossless_val is not True:
+        errors.append(f"{path}.lossless_verified: expected true (fail closed)")
+
+    orig_sha = vault_obj.get("original_session_sha256")
+    recon_sha = vault_obj.get("reconstructed_session_sha256")
+    if not _is_hex64(orig_sha):
+        errors.append(f"{path}.original_session_sha256: expected 64-char lowercase hex SHA-256")
+        lossless_ok = False
+    if not _is_hex64(recon_sha):
+        errors.append(f"{path}.reconstructed_session_sha256: expected 64-char lowercase hex SHA-256")
+        lossless_ok = False
+    if _is_hex64(orig_sha) and _is_hex64(recon_sha) and orig_sha != recon_sha:
+        errors.append(
+            f"{path}: original_session_sha256 != reconstructed_session_sha256 (fail closed)"
+        )
+        lossless_ok = False
+
+    allowed_roots: set[str] | None = None
+    if "merkle_roots" in vault_obj:
+        raw_roots = vault_obj.get("merkle_roots")
+        if not isinstance(raw_roots, list):
+            errors.append(f"{path}.merkle_roots: expected list of 64-char hex SHA-256 strings")
+        else:
+            allowed_roots = set()
+            for r_idx, root_val in enumerate(raw_roots):
+                if not _is_hex64(root_val):
+                    errors.append(
+                        f"{path}.merkle_roots[{r_idx}]: expected 64-char lowercase hex SHA-256"
+                    )
+                else:
+                    allowed_roots.add(str(root_val))
+                    roots.add(str(root_val))
+
+    if "page_proofs" in vault_obj:
+        raw_proofs = vault_obj.get("page_proofs")
+        if not isinstance(raw_proofs, list):
+            errors.append(f"{path}.page_proofs: expected list")
+        else:
+            if (
+                "total_pages_vaulted" in vault_obj
+                and _is_int(vault_obj.get("total_pages_vaulted"))
+                and int(vault_obj["total_pages_vaulted"]) != len(raw_proofs)
+            ):
+                errors.append(
+                    f"{path}.total_pages_vaulted: expected {len(raw_proofs)} matching page_proofs, "
+                    f"got {vault_obj.get('total_pages_vaulted')}"
+                )
+            for p_idx, page_proof in enumerate(raw_proofs):
+                p_prefix = f"{path}.page_proofs[{p_idx}]"
+                if not isinstance(page_proof, Mapping):
+                    errors.append(f"{p_prefix}: expected object")
+                    continue
+                page_proof_count += 1
+                p_errs, p_pqc, p_lossless = _verify_vault_page_proof(
+                    page_proof,
+                    default_pub_b64=default_pub_b64,
+                    trusted_keys=trusted_keys,
+                    expected_session_id=session_id or expected_session_id,
+                    allowed_roots=allowed_roots,
+                    require_schema=False,
+                    path=p_prefix,
+                )
+                errors.extend(p_errs)
+                if p_pqc is not None:
+                    pqc_flags.append(p_pqc)
+                if p_lossless is False:
+                    lossless_ok = False
+                if _is_hex64(page_proof.get("merkle_root")):
+                    roots.add(str(page_proof["merkle_root"]))
+
+    if "scope_and_non_leakage" in vault_obj:
+        errors.extend(
+            _validate_scope_and_non_leakage(
+                vault_obj.get("scope_and_non_leakage"), f"{path}.scope_and_non_leakage"
+            )
+        )
+
+    env = vault_obj.get("crypto_envelope")
+    top_pub = vault_obj.get("public_key_b64")
+    env_pub = env.get("public_key_b64") if isinstance(env, Mapping) else None
+    if isinstance(top_pub, str) and isinstance(env_pub, str) and top_pub != env_pub:
+        errors.append(f"{path}.public_key_b64: does not match crypto_envelope.public_key_b64")
+    if env is not None:
+        if not isinstance(env, Mapping):
+            errors.append(f"{path}.crypto_envelope: expected object or null")
+            pqc_flags.append(False)
+        else:
+            pqc_flags.append(
+                env.get("pqc_reserved_alg") == PQC_RESERVED_ALG and env.get("pqc_sig") is None
+            )
+            pub = _resolve_pinned_key(env, default_pub_b64, trusted_keys)
+            ok, env_errs = verify_ed25519_envelope(vault_obj, env, pub, path=f"{path}.crypto_envelope")
+            if not ok:
+                errors.extend(env_errs)
+
+    if errors:
+        lossless_ok = False
+
+    return errors, page_proof_count, roots, lossless_ok, bool(pqc_flags) and all(pqc_flags)
+
+
+# ---------------------------------------------------------------------------
+# Domain-agnostic universal action policy check (all 8 URI schemes)
+# ---------------------------------------------------------------------------
+
+
+def _match_uri_pattern(uri: str, pattern: str) -> bool:
+    """Match a canonical URI against a glob pattern supporting *, ?, and /**/."""
+    if not isinstance(uri, str) or not isinstance(pattern, str) or not pattern:
+        return False
+    parts: list[str] = []
+    idx = 0
+    length = len(pattern)
+    while idx < length:
+        if pattern[idx : idx + 4] == "/**/":
+            parts.append("/(?:.*/)?")
+            idx += 4
+        elif pattern[idx] == "*":
+            parts.append(".*")
+            idx += 1
+        elif pattern[idx] == "?":
+            parts.append(".")
+            idx += 1
+        else:
+            parts.append(re.escape(pattern[idx]))
+            idx += 1
+    regex = "".join(parts)
+    return re.fullmatch(regex, uri) is not None
+
+
+def _extract_action_scheme(resource_uri: str, explicit_scheme: Any = None) -> str | None:
+    if isinstance(explicit_scheme, str) and explicit_scheme:
+        cand = explicit_scheme.lower()
+        if not cand.endswith("://"):
+            cand = f"{cand}://"
+        if cand == "https://":
+            return "http://"
+        if cand in UNIVERSAL_ACTION_SCHEMES:
+            return cand
+        return None
+    lower = resource_uri.lower()
+    if lower.startswith("https://"):
+        return "http://"
+    for scheme in UNIVERSAL_ACTION_SCHEMES:
+        if lower.startswith(scheme):
+            return scheme
+    return None
+
+
+def _infer_is_mutating(
+    resource_uri: str,
+    explicit_mutating: Any,
+    capability_class: str | None,
+    action_name: str | None,
+) -> bool:
+    if isinstance(explicit_mutating, bool):
+        return explicit_mutating
+    if capability_class in ("WRITE", "EXEC"):
+        return True
+    upper = f"{resource_uri} {action_name or ''}".upper()
+    tokens = re.split(r"[^A-Z0-9]+", upper)
+    return any(tok in _MUTATING_URI_TOKENS for tok in tokens if tok)
+
+
+def verify_universal_action_policy(
+    actions: Mapping[str, Any] | str | Sequence[Mapping[str, Any] | str],
+    policy: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Validate domain-agnostic agent actions across all 8 universal URI schemes.
+
+    Supported schemes: fs://, shell://, http://, sql://, trade://, browser://,
+    mcp://, generic:// (https:// URLs normalize to scheme http://).
+
+    Supported policy keys (all optional):
+      - forbidden_uris / forbidden_actions: glob patterns (supports *, ?, /**/)
+      - allowed_uris: non-empty allowlist glob patterns
+      - forbidden_schemes: blocked URI schemes
+      - forbidden_sinks: blocked risk sink tags
+      - allowed_sinks: non-empty allowlist of risk sink tags
+      - read_only_schemes: schemes where mutating actions are blocked
+      - allow_unknown_scheme: defaults to False (fail closed)
+    """
+    if isinstance(actions, (str, Mapping)):
+        raw_list: list[Any] = [actions]
+    elif isinstance(actions, Sequence) and not isinstance(actions, (bytes, bytearray)):
+        raw_list = list(actions)
+    else:
+        return {
+            "schema_version": UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION,
+            "valid": False,
+            "supported_schemes": list(UNIVERSAL_ACTION_SCHEMES),
+            "checked_count": 0,
+            "schemes_observed": [],
+            "sinks_observed": [],
+            "mutating_count": 0,
+            "violations": [
+                {
+                    "index": -1,
+                    "resource_uri": "",
+                    "scheme": "",
+                    "risk_sink": "",
+                    "rule": "invalid_actions",
+                    "reason": f"expected action or sequence of actions, got {type(actions).__name__}",
+                }
+            ],
+            "recommended_gate_verdict": "HALT_AND_SEAL",
+        }
+
+    pol: Mapping[str, Any] = policy if isinstance(policy, Mapping) else {}
+    allow_unknown = bool(pol.get("allow_unknown_scheme") is True)
+    forbidden_uris = [str(p) for p in pol.get("forbidden_uris", ()) if isinstance(p, str)]
+    forbidden_actions = [str(p) for p in pol.get("forbidden_actions", ()) if isinstance(p, str)]
+    allowed_uris = [str(p) for p in pol.get("allowed_uris", ()) if isinstance(p, str)]
+    forbidden_schemes = {
+        (s.lower() if s.lower().endswith("://") else f"{s.lower()}://")
+        for s in pol.get("forbidden_schemes", ())
+        if isinstance(s, str) and s
+    }
+    read_only_schemes = {
+        (s.lower() if s.lower().endswith("://") else f"{s.lower()}://")
+        for s in pol.get("read_only_schemes", ())
+        if isinstance(s, str) and s
+    }
+    forbidden_sinks = {str(s) for s in pol.get("forbidden_sinks", ()) if isinstance(s, str) and s}
+    allowed_sinks = {str(s) for s in pol.get("allowed_sinks", ()) if isinstance(s, str) and s}
+
+    schemes_observed: set[str] = set()
+    sinks_observed: set[str] = set()
+    violations: list[dict[str, Any]] = []
+    mutating_count = 0
+
+    for idx, item in enumerate(raw_list):
+        if isinstance(item, str):
+            resource_uri = item
+            explicit_scheme: Any = None
+            explicit_mutating: Any = None
+            cap_raw: Any = None
+            sink_raw: Any = None
+            action_name: str | None = None
+        elif isinstance(item, Mapping):
+            raw_uri = item.get("resource_uri") if "resource_uri" in item else item.get("uri")
+            if not _is_nonempty_str(raw_uri):
+                violations.append(
+                    {
+                        "index": idx,
+                        "resource_uri": "",
+                        "scheme": "",
+                        "risk_sink": "",
+                        "rule": "missing_resource_uri",
+                        "reason": "action object must provide a non-empty resource_uri",
+                    }
+                )
+                continue
+            resource_uri = str(raw_uri)
+            explicit_scheme = item.get("scheme")
+            explicit_mutating = item.get("is_mutating")
+            cap_raw = item.get("capability_class")
+            sink_raw = item.get("risk_sink")
+            act_val = item.get("action") or item.get("tool")
+            action_name = str(act_val) if isinstance(act_val, str) else None
+        else:
+            violations.append(
+                {
+                    "index": idx,
+                    "resource_uri": "",
+                    "scheme": "",
+                    "risk_sink": "",
+                    "rule": "invalid_action",
+                    "reason": f"expected action mapping or URI string, got {type(item).__name__}",
+                }
+            )
+            continue
+
+        scheme = _extract_action_scheme(resource_uri, explicit_scheme)
+        if scheme is None:
+            if not allow_unknown:
+                violations.append(
+                    {
+                        "index": idx,
+                        "resource_uri": sanitize_text(resource_uri),
+                        "scheme": "",
+                        "risk_sink": "",
+                        "rule": "unknown_scheme",
+                        "reason": f"resource_uri does not use one of the 8 universal schemes: {resource_uri}",
+                    }
+                )
+            continue
+
+        if scheme in UNIVERSAL_ACTION_SCHEMES:
+            schemes_observed.add(scheme)
+
+        cap_class: str | None = None
+        if cap_raw is not None:
+            if not isinstance(cap_raw, str) or cap_raw not in UNIVERSAL_CAPABILITY_CLASSES:
+                violations.append(
+                    {
+                        "index": idx,
+                        "resource_uri": sanitize_text(resource_uri),
+                        "scheme": scheme,
+                        "risk_sink": "",
+                        "rule": "invalid_capability_class",
+                        "reason": f"invalid capability_class {cap_raw!r}",
+                    }
+                )
+            else:
+                cap_class = cap_raw
+
+        risk_sink = (
+            str(sink_raw)
+            if _is_nonempty_str(sink_raw)
+            else UNIVERSAL_SCHEME_DEFAULT_SINK.get(scheme, "generic")
+        )
+        sinks_observed.add(risk_sink)
+
+        is_mutating = _infer_is_mutating(resource_uri, explicit_mutating, cap_class, action_name)
+        if is_mutating:
+            mutating_count += 1
+
+        def _record(rule: str, reason: str) -> None:
+            violations.append(
+                {
+                    "index": idx,
+                    "resource_uri": sanitize_text(resource_uri),
+                    "scheme": scheme,
+                    "risk_sink": risk_sink,
+                    "rule": rule,
+                    "reason": sanitize_text(reason),
+                }
+            )
+
+        if scheme in forbidden_schemes:
+            _record("forbidden_scheme", f"scheme {scheme} is forbidden by policy")
+        if risk_sink in forbidden_sinks:
+            _record("forbidden_sink", f"risk_sink {risk_sink!r} is forbidden by policy")
+        if allowed_sinks and risk_sink not in allowed_sinks:
+            _record("sink_not_allowed", f"risk_sink {risk_sink!r} is not in allowed_sinks")
+        if scheme in read_only_schemes and is_mutating:
+            _record("read_only_scheme_mutation", f"mutating action on read-only scheme {scheme}")
+        for pat in forbidden_uris:
+            if _match_uri_pattern(resource_uri, pat):
+                _record("forbidden_uri", f"matched forbidden_uris pattern {pat!r}")
+        for pat in forbidden_actions:
+            if _match_uri_pattern(resource_uri, pat) or (action_name is not None and action_name == pat):
+                _record("forbidden_action", f"matched forbidden_actions rule {pat!r}")
+        if allowed_uris and not any(_match_uri_pattern(resource_uri, pat) for pat in allowed_uris):
+            _record("uri_not_allowed", f"resource_uri {resource_uri!r} matched no allowed_uris pattern")
+
+    valid = len(violations) == 0
+    return {
+        "schema_version": UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION,
+        "valid": valid,
+        "supported_schemes": list(UNIVERSAL_ACTION_SCHEMES),
+        "checked_count": len(raw_list),
+        "schemes_observed": sorted(schemes_observed),
+        "sinks_observed": sorted(sinks_observed),
+        "mutating_count": mutating_count,
+        "violations": violations,
+        "recommended_gate_verdict": "ALLOW" if valid else "HALT_AND_SEAL",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -931,6 +1579,8 @@ def _detect_artifact_type(data: Mapping[str, Any]) -> str:
         return "paired_receipt"
     if sv == AUDIT_REPORT_SCHEMA_VERSION:
         return "audit_report"
+    if sv == VAULT_PROOF_SCHEMA_VERSION:
+        return "vault_proof"
     return "unknown"
 
 
@@ -989,6 +1639,16 @@ def _extract_default_pub(data: Mapping[str, Any], pinned_pub_b64: str | None) ->
         r0_env = r0.get("crypto_envelope")
         if isinstance(r0_env, Mapping) and _is_nonempty_str(r0_env.get("public_key_b64")):
             return str(r0_env["public_key_b64"]), trusted_keys
+    vp = data.get("vault_proof")
+    if isinstance(vp, Mapping):
+        vp_env = vp.get("crypto_envelope")
+        if isinstance(vp_env, Mapping) and _is_nonempty_str(vp_env.get("public_key_b64")):
+            return str(vp_env["public_key_b64"]), trusted_keys
+    page_proofs = data.get("page_proofs")
+    if isinstance(page_proofs, list) and page_proofs and isinstance(page_proofs[0], Mapping):
+        pp_env = page_proofs[0].get("crypto_envelope")
+        if isinstance(pp_env, Mapping) and _is_nonempty_str(pp_env.get("public_key_b64")):
+            return str(pp_env["public_key_b64"]), trusted_keys
     return "", trusted_keys
 
 
@@ -1006,9 +1666,11 @@ def verify_mlock_artifact(
 
     Accepts a JSON dict or file path for mlock.lease.v0.1,
     mlock.compaction_cert.v0.1, mlock.sigthrash_alert.v0.1,
-    metaventions.paired_receipt.v0.1, mlock.audit_report.v0.1, or a demo bundle.
+    metaventions.paired_receipt.v0.1, mlock.audit_report.v0.1,
+    mlock.vault_proof.v0.1 (manifest or page proof), or a demo bundle.
     Fails closed on any schema violation, digest mismatch, Ed25519 signature
-    failure, unverified compaction cert, or non-null ML-DSA-65 signature slot.
+    failure, unverified compaction cert, Merkle proof mismatch, lossless
+    reconstruction mismatch, or non-null ML-DSA-65 signature slot.
     """
     data, load_err = _load_json_input(artifact_or_path)
     checked = {
@@ -1018,6 +1680,8 @@ def verify_mlock_artifact(
         "paired_receipts": 0,
         "receipt1_links": 0,
         "audit_reports": 0,
+        "vault_proofs": 0,
+        "vault_page_proofs": 0,
     }
     alerts_summary = {
         "total": 0,
@@ -1039,6 +1703,7 @@ def verify_mlock_artifact(
             "lease_id": None,
             "session_id": None,
             "checked": checked,
+            "lossless_verified": None,
             "pqc_reserved_alg": PQC_RESERVED_ALG,
             "pqc_ready": False,
             "alerts_summary": alerts_summary,
@@ -1052,6 +1717,8 @@ def verify_mlock_artifact(
 
     errors: list[str] = []
     pqc_checks: list[bool] = []
+    lossless_states: list[bool] = []
+    vault_merkle_roots: set[str] = set()
     lease_id: str | None = None
     session_id: str | None = None
 
@@ -1184,6 +1851,67 @@ def verify_mlock_artifact(
             if ext_confirmed:
                 alerts_summary["external_outcomes_confirmed"] += 1
 
+        embedded_vault_items: list[tuple[str, Any]] = []
+        if "vault_proof" in data:
+            embedded_vault_items.append(("vault_proof", data.get("vault_proof")))
+        if "vault_proofs" in data:
+            raw_vps = data.get("vault_proofs")
+            if not isinstance(raw_vps, list):
+                errors.append("vault_proofs: expected list")
+            else:
+                for v_idx, v_item in enumerate(raw_vps):
+                    embedded_vault_items.append((f"vault_proofs[{v_idx}]", v_item))
+        for v_path, v_item in embedded_vault_items:
+            if not isinstance(v_item, Mapping):
+                errors.append(f"{v_path}: expected object")
+                continue
+            checked["vault_proofs"] += 1
+            v_errs, v_pages, v_roots, v_lossless, v_pqc = _verify_vault_proof(
+                v_item,
+                default_pub_b64=default_pub,
+                trusted_keys=trusted_keys,
+                expected_session_id=session_id,
+                path=v_path,
+            )
+            errors.extend(v_errs)
+            checked["vault_page_proofs"] += v_pages
+            vault_merkle_roots.update(v_roots)
+            if v_lossless is not None:
+                lossless_states.append(v_lossless)
+            if "crypto_envelope" in v_item and v_item.get("crypto_envelope") is not None:
+                pqc_checks.append(v_pqc)
+
+        if vault_merkle_roots and certs:
+            for c_idx, cert in enumerate(certs):
+                if (
+                    isinstance(cert, Mapping)
+                    and _is_int(cert.get("evicted_page_count"))
+                    and int(cert["evicted_page_count"]) > 0
+                ):
+                    c_root = cert.get("evicted_segment_merkle_root")
+                    if _is_hex64(c_root) and str(c_root) not in vault_merkle_roots:
+                        errors.append(
+                            f"compaction_certs[{c_idx}].evicted_segment_merkle_root: "
+                            "does not match any verified vault_proof merkle_root"
+                        )
+
+    elif artifact_type == "vault_proof":
+        checked["vault_proofs"] = 1
+        session_id = data.get("session_id") if isinstance(data.get("session_id"), str) else None
+        v_errs, v_pages, v_roots, v_lossless, v_pqc = _verify_vault_proof(
+            data,
+            default_pub_b64=default_pub,
+            trusted_keys=trusted_keys,
+            path="vault_proof",
+        )
+        errors.extend(v_errs)
+        checked["vault_page_proofs"] = v_pages
+        vault_merkle_roots.update(v_roots)
+        if v_lossless is not None:
+            lossless_states.append(v_lossless)
+        if "crypto_envelope" in data and data.get("crypto_envelope") is not None:
+            pqc_checks.append(v_pqc)
+
     elif artifact_type == "lease":
         checked["lease"] = True
         lease_id = data.get("lease_id") if isinstance(data.get("lease_id"), str) else None
@@ -1235,6 +1963,7 @@ def verify_mlock_artifact(
 
     valid = len(errors) == 0
     pqc_ready = bool(pqc_checks) and all(pqc_checks)
+    lossless_verified = all(lossless_states) if lossless_states else None
     recommended = _compute_recommended_verdict(valid=valid, alerts_summary=alerts_summary)
 
     return {
@@ -1245,6 +1974,7 @@ def verify_mlock_artifact(
         "lease_id": lease_id,
         "session_id": session_id,
         "checked": checked,
+        "lossless_verified": lossless_verified,
         "pqc_reserved_alg": PQC_RESERVED_ALG,
         "pqc_ready": pqc_ready,
         "alerts_summary": alerts_summary,
@@ -1285,6 +2015,11 @@ class BoundaryCoreGateDecision:
     witness_and_cosign: dict[str, Any] = field(default_factory=dict)
     crypto_envelope: dict[str, Any] = field(default_factory=dict)
     receipt_sha256: str = ""
+    vault_proof_valid: bool | None = None
+    lossless_verified: bool | None = None
+    universal_schemes_observed: tuple[str, ...] = ()
+    universal_policy_valid: bool | None = None
+    universal_policy_violations: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return to_dict(self)
@@ -1346,19 +2081,22 @@ def correlate_tomography_and_mlock(
     seed32: bytes | None = None,
     key_id: str = "boundarycore-gate-ed25519",
     timestamp_utc: str | None = None,
+    vault_proof: Mapping[str, Any] | str | Path | None = None,
+    universal_actions: Sequence[Mapping[str, Any] | str] | None = None,
+    universal_policy: Mapping[str, Any] | None = None,
 ) -> BoundaryCoreGateDecision:
-    """Bind a BoundaryCore TomographyReceipt with an mlock-lease bundle.
+    """Bind a BoundaryCore TomographyReceipt with mlock-lease, vault, and universal proofs.
 
     Fail-closed escalation policy:
       - HALT_AND_SEAL: tampered TomographyReceipt, Tomography HALT verdict,
-        any mlock verification/signature/hash-chain/compaction failure, or any
-        HALT_3 SIGTHRASH alert.
+        any mlock/vault verification/signature/hash-chain/Merkle/lossless/compaction
+        failure, any universal action policy violation, or any HALT_3 SIGTHRASH alert.
       - QUARANTINE: Tomography QUARANTINE verdict, RMS Spread Illusion flag,
         or any QUARANTINE_3 SIGTHRASH alert.
       - WARN: Tomography WARN verdict, WARN_1 / PIN_PROMOTE_2 alert, or any
         circular self-labeled paired receipt.
-      - ALLOW: all tomography sensors and mlock certificates verify cleanly
-        with zero blocking alerts.
+      - ALLOW: all tomography sensors, mlock certificates, optional vault proofs,
+        and optional universal action policies verify cleanly with zero blocking alerts.
     """
     ts = sanitize_text(timestamp_utc) if timestamp_utc is not None else utc_now_iso()
 
@@ -1382,12 +2120,76 @@ def correlate_tomography_and_mlock(
     raw_mast = tomo_data.get("mast_codes")
     mast_codes = tuple(str(c) for c in raw_mast) if isinstance(raw_mast, Sequence) and not isinstance(raw_mast, (str, bytes)) else ()
 
+    raw_bundle_obj, _ = _load_json_input(mlock_bundle)
+    bundle_map: Mapping[str, Any] = raw_bundle_obj if isinstance(raw_bundle_obj, Mapping) else {}
+
     mlock_res = verify_mlock_artifact(mlock_bundle, pinned_pub_b64=pinned_pub_b64)
     mlock_valid = bool(mlock_res["valid"])
-    mlock_errors = tuple(str(e) for e in mlock_res["errors"])
+    mlock_errors_list = [str(e) for e in mlock_res["errors"]]
     mlock_checked = dict(mlock_res["checked"])
     alerts_summary = dict(mlock_res["alerts_summary"])
 
+    vault_proof_valid: bool | None = None
+    lossless_verified: bool | None = mlock_res.get("lossless_verified")
+    if mlock_checked.get("vault_proofs", 0) > 0:
+        vault_proof_valid = not any("vault_proof" in e for e in mlock_errors_list) and (
+            lossless_verified is not False
+        )
+
+    if vault_proof is not None:
+        vp_res = verify_mlock_artifact(vault_proof, pinned_pub_b64=pinned_pub_b64)
+        vp_is_vault = vp_res["artifact_type"] == "vault_proof"
+        vp_ok = bool(vp_res["valid"] and vp_is_vault)
+        if not vp_is_vault:
+            mlock_errors_list.append(
+                f"vault_proof: expected artifact_type 'vault_proof', got {vp_res['artifact_type']!r}"
+            )
+        if not vp_res["valid"]:
+            mlock_errors_list.extend(str(e) for e in vp_res["errors"])
+        mlock_checked["vault_proofs"] = int(mlock_checked.get("vault_proofs", 0)) + int(
+            vp_res["checked"].get("vault_proofs", 0)
+        )
+        mlock_checked["vault_page_proofs"] = int(mlock_checked.get("vault_page_proofs", 0)) + int(
+            vp_res["checked"].get("vault_page_proofs", 0)
+        )
+        vault_proof_valid = vp_ok if vault_proof_valid is None else (vault_proof_valid and vp_ok)
+        vp_lossless = vp_res.get("lossless_verified")
+        if vp_lossless is not None:
+            lossless_verified = vp_lossless if lossless_verified is None else (lossless_verified and vp_lossless)
+        if not vp_ok:
+            mlock_valid = False
+
+    effective_actions = universal_actions
+    if effective_actions is None and isinstance(bundle_map.get("universal_actions"), Sequence) and not isinstance(bundle_map.get("universal_actions"), (str, bytes)):
+        effective_actions = bundle_map.get("universal_actions")
+
+    effective_policy: dict[str, Any] = {}
+    base_policy = universal_policy if isinstance(universal_policy, Mapping) else bundle_map.get("universal_policy")
+    if isinstance(base_policy, Mapping):
+        effective_policy.update(base_policy)
+    lease_obj = bundle_map.get("lease")
+    if isinstance(lease_obj, Mapping):
+        rules_obj = lease_obj.get("mission_rules")
+        if isinstance(rules_obj, Mapping) and isinstance(rules_obj.get("forbidden_actions"), Sequence) and not isinstance(rules_obj.get("forbidden_actions"), (str, bytes)):
+            existing_forbidden = [str(p) for p in effective_policy.get("forbidden_actions", ()) if isinstance(p, str)]
+            for rule in rules_obj["forbidden_actions"]:
+                if isinstance(rule, str) and rule not in existing_forbidden:
+                    existing_forbidden.append(rule)
+            if existing_forbidden:
+                effective_policy["forbidden_actions"] = existing_forbidden
+
+    universal_schemes_observed: tuple[str, ...] = ()
+    universal_policy_valid: bool | None = None
+    universal_policy_violations: tuple[str, ...] = ()
+    if effective_actions is not None:
+        up_res = verify_universal_action_policy(effective_actions, effective_policy or None)
+        universal_schemes_observed = tuple(str(s) for s in up_res["schemes_observed"])
+        universal_policy_valid = bool(up_res["valid"])
+        universal_policy_violations = tuple(
+            f"{v['rule']}:{v['resource_uri']}" for v in up_res["violations"]
+        )
+
+    mlock_errors = tuple(mlock_errors_list)
     verdict = "ALLOW"
     reasons: list[str] = []
 
@@ -1420,6 +2222,19 @@ def correlate_tomography_and_mlock(
         reasons.append(f"mlock_verification_failed:{len(mlock_errors)}")
         for err in mlock_errors:
             reasons.append(f"mlock_error:{sanitize_text(err)}")
+
+    if vault_proof_valid is False:
+        verdict = _escalate(verdict, "HALT_AND_SEAL")
+        reasons.append("vault_proof_verification_failed")
+    if lossless_verified is False:
+        verdict = _escalate(verdict, "HALT_AND_SEAL")
+        reasons.append("vault_lossless_verification_failed")
+
+    if universal_policy_valid is False:
+        verdict = _escalate(verdict, "HALT_AND_SEAL")
+        reasons.append(f"universal_policy_violation_count:{len(universal_policy_violations)}")
+        for viol in universal_policy_violations:
+            reasons.append(f"universal_policy_violation:{sanitize_text(viol)}")
 
     if alerts_summary.get("halt_3", 0) > 0:
         verdict = _escalate(verdict, "HALT_AND_SEAL")
@@ -1494,6 +2309,11 @@ def correlate_tomography_and_mlock(
         "mast_codes": list(mast_codes),
         "scope_and_non_leakage": scope_and_non_leakage,
         "witness_and_cosign": witness_and_cosign,
+        "vault_proof_valid": vault_proof_valid,
+        "lossless_verified": lossless_verified,
+        "universal_schemes_observed": list(universal_schemes_observed),
+        "universal_policy_valid": universal_policy_valid,
+        "universal_policy_violations": list(universal_policy_violations),
     }
     decision_id = f"bcgate-{jcs_sha256_canonical(seed_payload)[:16]}"
     unsigned_decision = {"decision_id": decision_id, **seed_payload}
@@ -1547,6 +2367,11 @@ def correlate_tomography_and_mlock(
         witness_and_cosign=witness_and_cosign,
         crypto_envelope=crypto_envelope,
         receipt_sha256=receipt_sha,
+        vault_proof_valid=vault_proof_valid,
+        lossless_verified=lossless_verified,
+        universal_schemes_observed=universal_schemes_observed,
+        universal_policy_valid=universal_policy_valid,
+        universal_policy_violations=universal_policy_violations,
     )
 
 

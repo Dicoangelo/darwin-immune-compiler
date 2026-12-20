@@ -2,7 +2,7 @@
 
 > **Public Product Name & Disambiguation:** Publicly branded as **Metaventions BoundaryCore** (extrinsic state-boundary governance). The repository URL (`darwin-immune-compiler`) and Python import path (`darwin_immune`) stay intact for link compatibility. This project is independent of `ZJU-LLM-Safety/DARWIN`, `DarwinAI`, `PureDarwin`, `DarwinOps`, `logannye/biocompiler`, and `imbue-ai/darwinian_evolver`.
 >
-> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.4.0`** (`__version__ = "0.4.0"`), adding the zero-dependency `mlock-lease` interoperability bridge and `boundarycore` CLI alias while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
+> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.4.1`** (`__version__ = "0.4.1"`), adding `mlock.vault_proof.v0.1` lossless virtual-memory compaction proof verification, domain-agnostic universal action policy checks across all 8 URI schemes, and the `boundarycore` CLI alias while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
 
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
@@ -48,7 +48,7 @@ flowchart LR
 | `immune.py` | Reusable statistical falsification and anti-collusion gates | `benjamini_hochberg_fdr`, `sign_flip_permutation_pvalue`, `score_center_map`, `dead_salmon_null_gate`, `audit_colosseum_notes`, `RedTeamReport` |
 | `v2_bicameral.py` | Darwin-Immune v2 (DARWIN-THYMUS) Negative-Space Bicameral Engine | `PlasticityStabilityFirewall`, `VerifierAuditGate`, `PreMortemAntibodyLedger`, `BeliefToTradeGraphGate`, `BicameralImmuneEngine` |
 | `v3_tomography.py` | Darwin-Immune v3.0 Silent Collapse Tomography boundary sensors + SHA-256 receipts | `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard`, `MissionFileGate`, `SilentCollapseTomography` |
-| `mlock_bridge.py` | BoundaryCore v0.4.0 zero-dep `mlock-lease` verifier & gate correlator (RFC 8785 JCS + RFC 8032 Ed25519) | `verify_mlock_artifact`, `correlate_tomography_and_mlock`, `BoundaryCoreGateDecision`, `verify_gate_decision` |
+| `mlock_bridge.py` | BoundaryCore v0.4.1 zero-dep `mlock-lease`, lossless vault proof, and universal policy verifier (RFC 8785 JCS + SHA-256 Merkle + RFC 8032 Ed25519) | `verify_mlock_artifact`, `verify_merkle_proof`, `verify_universal_action_policy`, `correlate_tomography_and_mlock`, `BoundaryCoreGateDecision`, `verify_gate_decision` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
@@ -221,23 +221,25 @@ python3 examples/silent_collapse_benchmark.py
 
 ---
 
-## BoundaryCore v0.4.0: `mlock-lease` Interoperability Bridge
+## BoundaryCore v0.4.1: `mlock-lease`, Lossless Vault Proofs & Universal Policy Bridge
 
-`src/darwin_immune/mlock_bridge.py` adds a pure-stdlib offline verifier and correlation gate bridging `BoundaryCore Tomography Spec v3.0` (`TomographyReceipt`) with `mlock-lease` v0.1 artifacts (`mlock.lease.v0.1`, `mlock.compaction_cert.v0.1`, `mlock.sigthrash_alert.v0.1`, `metaventions.paired_receipt.v0.1`, `mlock.audit_report.v0.1`, and demo bundles). Zero third-party dependencies, zero subprocess `openssl` calls, and zero runtime dependency on `meta-vengine`.
+`src/darwin_immune/mlock_bridge.py` adds a pure-stdlib offline verifier and correlation gate bridging `BoundaryCore Tomography Spec v3.0` (`TomographyReceipt`) with `mlock-lease` artifacts (`mlock.lease.v0.1`, `mlock.compaction_cert.v0.1`, `mlock.sigthrash_alert.v0.1`, `metaventions.paired_receipt.v0.1`, `mlock.audit_report.v0.1`, `mlock.vault_proof.v0.1` session manifests and page proofs, and demo bundles). Zero third-party dependencies, zero subprocess `openssl` calls, and zero runtime dependency on `meta-vengine`.
 
-- **Pure-Stdlib Cryptography:** Implements RFC 8785 JCS canonicalization and RFC 8032 Ed25519 signing/verification directly in Python integer arithmetic. Post-quantum metadata enforces `pqc_reserved_alg: "ML-DSA-65"` and fails closed on any unverifiable non-null `pqc_sig`.
-- **Fail-Closed Verification (`verify_mlock_artifact`):** Validates schema structure, `pinned_sha256`, `step0_goal_sha256`, `policy_digest`, Ed25519 signatures, `mlock_verified == true`, `pre_mlock_sha256 == post_mlock_sha256`, `fail_closed_action == "CONTINUE"`, paired `parent_receipt0_sha256` hash chains, `brier_residual`, and `scope_and_non_leakage`.
-- **Unified Gate Decision (`correlate_tomography_and_mlock`):** Emits a tamper-evident `BoundaryCoreGateDecision` (`ALLOW`, `WARN`, `QUARANTINE`, `HALT_AND_SEAL`) with `effective_dimensions`, `scope_and_non_leakage`, `witness_and_cosign`, and `crypto_envelope`. Escalates any `HALT_3` alert, unverified compaction cert, digest/signature tamper, or Tomography `HALT` to `HALT_AND_SEAL`, and any RMS Spread Illusion detection or Tomography `QUARANTINE` to `QUARANTINE`.
+- **Pure-Stdlib Cryptography & Merkle Proofs:** Implements RFC 8785 JCS canonicalization, domain-separated SHA-256 Merkle trees and inclusion proofs (`merkle_root`, `verify_merkle_proof` matching `mlock/crypto.py` bit-for-bit using `0x00` leaf / `0x01` internal tags), and RFC 8032 Ed25519 signing/verification directly in Python integer arithmetic. Post-quantum metadata enforces `pqc_reserved_alg: "ML-DSA-65"` and fails closed on any unverifiable non-null `pqc_sig`.
+- **Fail-Closed Verification (`verify_mlock_artifact`):** Validates schema structure, `pinned_sha256`, `step0_goal_sha256`, `policy_digest`, Ed25519 signatures, `mlock_verified == true`, `pre_mlock_sha256 == post_mlock_sha256`, `fail_closed_action == "CONTINUE"`, paired `parent_receipt0_sha256` hash chains, `brier_residual`, `scope_and_non_leakage`, and `mlock.vault_proof.v0.1` proofs (`lossless_verified == true`, `original_session_sha256 == reconstructed_session_sha256`, every page `merkle_proof` against `merkle_root`, and optional Ed25519 envelope signatures).
+- **Domain-Agnostic Universal Action Policy (`verify_universal_action_policy`):** Checks agent actions across all 8 universal URI schemes (`fs://`, `shell://`, `http://`, `sql://`, `trade://`, `browser://`, `mcp://`, `generic://`; `https://` normalizes to `http://`) with glob rules (`*`, `?`, `/**/`), `read_only_schemes`, `forbidden_sinks`, `allowed_sinks`, and fail-closed unknown-scheme rejection.
+- **Unified Gate Decision (`correlate_tomography_and_mlock`):** Emits a tamper-evident `BoundaryCoreGateDecision` (`ALLOW`, `WARN`, `QUARANTINE`, `HALT_AND_SEAL`) binding tomography receipts, `mlock-lease` bundles, lossless vault proofs (`vault_proof_valid`, `lossless_verified`), and universal action policies (`universal_schemes_observed`, `universal_policy_valid`, `universal_policy_violations`) across coding, finance (`trade://`), SQL (`sql://`), web/API (`http://`), and MCP (`mcp://`) agents.
 
 ```bash
-# Verify an mlock-lease artifact or bundle offline (exit 0 valid, exit 1 tampered/invalid)
+# Verify an mlock-lease bundle, audit report, or mlock.vault_proof.v0.1 offline (exit 0 valid, exit 1 tampered/invalid)
 boundarycore verify-mlock path/to/demo_bundle.json
+boundarycore verify-mlock path/to/vault_proof.json
 
 # Fail on QUARANTINE/HALT_AND_SEAL recommendations even when bundle signatures are valid
 boundarycore verify-mlock path/to/demo_bundle.json --strict-gate
 
-# Correlate a TomographyReceipt with an mlock-lease bundle into a BoundaryCoreGateDecision
-boundarycore verify-mlock path/to/demo_bundle.json --tomography path/to/tomography_receipt.json
+# Correlate a TomographyReceipt with an mlock-lease bundle and optional lossless vault manifest
+boundarycore verify-mlock path/to/demo_bundle.json --tomography path/to/tomography_receipt.json --vault-proof path/to/vault_proof.json
 
 # Legacy CLI alias remains fully supported
 darwin-immune verify-mlock path/to/demo_bundle.json

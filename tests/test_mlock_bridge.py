@@ -1,4 +1,4 @@
-"""Tests for BoundaryCore v0.4.0 mlock-lease interoperability bridge."""
+"""Tests for BoundaryCore v0.4.1 mlock-lease, lossless vault, and universal bridge."""
 
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ from darwin_immune import (
     PAIRED_RECEIPT_SCHEMA_VERSION,
     PQC_RESERVED_ALG,
     SIGTHRASH_ALERT_SCHEMA_VERSION,
+    UNIVERSAL_ACTION_SCHEMES,
+    VAULT_PROOF_SCHEMA_VERSION,
     BoundaryCoreGateDecision,
     SilentCollapseTomography,
     __spec_version__,
@@ -33,9 +35,12 @@ from darwin_immune import (
     ed25519_verify,
     jcs_canonicalize,
     jcs_sha256_canonical,
+    merkle_root,
     verify_gate_decision,
+    verify_merkle_proof,
     verify_mlock_artifact,
     verify_tomography_receipt,
+    verify_universal_action_policy,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -334,7 +339,7 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_version_and_rfc8032_ed25519_jcs_vectors() -> None:
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.4.1"
     assert "v3.0" in __spec_version__
 
     # RFC 8032 Section 7.1 TEST 1 (empty message)
@@ -658,6 +663,344 @@ def test_audit_report_schema_field_and_tamper_rejection(tmp_path: Path) -> None:
     bad_path.write_text(json.dumps(tampered), encoding="utf-8")
     assert _run_cli("verify-mlock", str(ok_path)).returncode == 0
     assert _run_cli("verify-mlock", str(bad_path)).returncode == 1
+
+
+def _build_merkle_proof_fixture(leaf_hashes: list[str], index: int) -> list[dict[str, str]]:
+    level = [hashlib.sha256(b"\x00" + bytes.fromhex(h)).digest() for h in leaf_hashes]
+    proof: list[dict[str, str]] = []
+    pos = index
+    while len(level) > 1:
+        if len(level) % 2 == 1:
+            level.append(level[-1])
+        if pos % 2 == 0:
+            proof.append({"side": "right", "hash": level[pos + 1].hex()})
+        else:
+            proof.append({"side": "left", "hash": level[pos - 1].hex()})
+        level = [
+            hashlib.sha256(b"\x01" + level[i] + level[i + 1]).digest()
+            for i in range(0, len(level), 2)
+        ]
+        pos //= 2
+    return proof
+
+
+def _build_vault_proof_manifest(
+    *,
+    session_id: str = "sess-fixture-001",
+    page_count: int = 3,
+    signed: bool = True,
+    lossless_verified: bool = True,
+    reconstructed_override: str | None = None,
+) -> tuple[dict[str, Any], bytes, str]:
+    seed32 = bytes([11]) * 32
+    pub_b64 = base64.b64encode(ed25519_public_from_seed(seed32)).decode("ascii")
+    pages = [f"vault-page-{i}" for i in range(page_count)]
+    leaves = [_sha256_text(p) for p in pages]
+    root = merkle_root(leaves)
+    orig_sha = jcs_sha256_canonical([{"idx": i, "content": p} for i, p in enumerate(pages)])
+    recon_sha = reconstructed_override if reconstructed_override is not None else orig_sha
+
+    page_proofs = [
+        {
+            "schema_version": VAULT_PROOF_SCHEMA_VERSION,
+            "proof_type": "PAGE_PROOF",
+            "vault_id": "vault-fixture-001",
+            "session_id": session_id,
+            "compaction_seq": 0,
+            "page_index": idx,
+            "page_sha256": leaf,
+            "raw_bytes": 128,
+            "compressed_bytes": 64,
+            "compression_alg": "zlib-9",
+            "payload_kind": "json",
+            "token_estimate": 32,
+            "fault_pointer": f"[MLOCK_PAGE:{leaf[:12]}|seq=0|idx={idx}|bytes=128|tokens=32]",
+            "merkle_root": root,
+            "merkle_proof": _build_merkle_proof_fixture(leaves, idx),
+        }
+        for idx, leaf in enumerate(leaves)
+    ]
+
+    manifest: dict[str, Any] = {
+        "schema_version": VAULT_PROOF_SCHEMA_VERSION,
+        "proof_type": "SESSION_MANIFEST",
+        "vault_id": "vault-fixture-001",
+        "session_id": session_id,
+        "total_pages_vaulted": len(page_proofs),
+        "total_raw_bytes": 128 * len(page_proofs),
+        "total_compressed_bytes": 64 * len(page_proofs),
+        "unique_pages_stored": len(page_proofs),
+        "unique_compressed_bytes": 64 * len(page_proofs),
+        "compression_ratio": 2.0,
+        "active_token_reduction_pct": 78.5,
+        "merkle_roots": [root],
+        "original_session_sha256": orig_sha,
+        "reconstructed_session_sha256": recon_sha,
+        "lossless_verified": lossless_verified,
+        "page_proofs": page_proofs,
+        "crypto_envelope": None,
+    }
+    if signed:
+        manifest["crypto_envelope"] = build_ed25519_envelope(manifest, seed32, "vault-fixture-key")
+    return manifest, seed32, pub_b64
+
+
+def test_vault_proof_merkle_inclusion_lossless_and_tamper_rejection(tmp_path: Path) -> None:
+    # 1. Exact mlock/crypto.py domain-separated Merkle vectors across odd and even leaf counts
+    assert merkle_root([]) == hashlib.sha256(b"").hexdigest()
+    for count in (1, 2, 3, 5):
+        leaves = [_sha256_text(f"leaf-{count}-{i}") for i in range(count)]
+        root = merkle_root(leaves)
+        for idx, leaf in enumerate(leaves):
+            proof = _build_merkle_proof_fixture(leaves, idx)
+            assert verify_merkle_proof(leaf, proof, root) is True
+            assert verify_merkle_proof(_sha256_text("wrong"), proof, root) is False
+        # Manual 1-leaf formula check
+        if count == 1:
+            expected_single = hashlib.sha256(b"\x00" + bytes.fromhex(leaves[0])).hexdigest()
+            assert root == expected_single
+
+    # 2. Valid signed and unsigned mlock.vault_proof.v0.1 manifests + standalone PAGE_PROOF
+    manifest, seed32, pub_b64 = _build_vault_proof_manifest(signed=True)
+    ok = verify_mlock_artifact(manifest, pinned_pub_b64=pub_b64)
+    assert ok["valid"] is True, ok["errors"]
+    assert ok["artifact_type"] == "vault_proof"
+    assert ok["artifact_schema_version"] == VAULT_PROOF_SCHEMA_VERSION
+    assert ok["checked"]["vault_proofs"] == 1
+    assert ok["checked"]["vault_page_proofs"] == 3
+    assert ok["lossless_verified"] is True
+    assert ok["pqc_ready"] is True
+    assert ok["recommended_gate_verdict"] == "ALLOW"
+
+    unsigned_manifest, _, _ = _build_vault_proof_manifest(signed=False)
+    unsigned_ok = verify_mlock_artifact(unsigned_manifest)
+    assert unsigned_ok["valid"] is True, unsigned_ok["errors"]
+    assert unsigned_ok["lossless_verified"] is True
+    assert unsigned_ok["pqc_ready"] is False
+
+    page_ok = verify_mlock_artifact(manifest["page_proofs"][0])
+    assert page_ok["valid"] is True, page_ok["errors"]
+    assert page_ok["artifact_type"] == "vault_proof"
+    assert page_ok["checked"]["vault_page_proofs"] == 1
+
+    # 3. 1-bit Merkle sibling tamper must fail closed with HALT_AND_SEAL (unsigned too!)
+    sib_tampered = copy.deepcopy(unsigned_manifest)
+    orig_hex = sib_tampered["page_proofs"][0]["merkle_proof"][0]["hash"]
+    flipped_last_byte = f"{int(orig_hex[-2:], 16) ^ 0x01:02x}"
+    sib_tampered["page_proofs"][0]["merkle_proof"][0]["hash"] = orig_hex[:-2] + flipped_last_byte
+    sib_res = verify_mlock_artifact(sib_tampered)
+    assert sib_res["valid"] is False
+    assert sib_res["lossless_verified"] is False
+    assert sib_res["recommended_gate_verdict"] == "HALT_AND_SEAL"
+    assert any("merkle_proof" in e for e in sib_res["errors"])
+
+    # Side flip on Merkle step also fails closed
+    side_tampered = copy.deepcopy(unsigned_manifest)
+    cur_side = side_tampered["page_proofs"][0]["merkle_proof"][0]["side"]
+    side_tampered["page_proofs"][0]["merkle_proof"][0]["side"] = "left" if cur_side == "right" else "right"
+    assert verify_mlock_artifact(side_tampered)["valid"] is False
+
+    # 4. original_session_sha256 != reconstructed_session_sha256 fails closed
+    bad_recon, _, _ = _build_vault_proof_manifest(
+        signed=True,
+        reconstructed_override=_sha256_text("corrupted-session"),
+    )
+    recon_res = verify_mlock_artifact(bad_recon)
+    assert recon_res["valid"] is False
+    assert recon_res["lossless_verified"] is False
+    assert recon_res["recommended_gate_verdict"] == "HALT_AND_SEAL"
+    assert any("original_session_sha256 != reconstructed_session_sha256" in e for e in recon_res["errors"])
+
+    # 5. lossless_verified != True fails closed
+    bad_flag, _, _ = _build_vault_proof_manifest(signed=True, lossless_verified=False)
+    flag_res = verify_mlock_artifact(bad_flag)
+    assert flag_res["valid"] is False
+    assert flag_res["lossless_verified"] is False
+    assert flag_res["recommended_gate_verdict"] == "HALT_AND_SEAL"
+    assert any("lossless_verified" in e for e in flag_res["errors"])
+
+    # 6. Non-null pqc_sig on signed vault manifest fails closed
+    pqc_bad = copy.deepcopy(manifest)
+    pqc_bad["crypto_envelope"]["pqc_sig"] = "unverified-ml-dsa-bytes"
+    assert verify_mlock_artifact(pqc_bad)["valid"] is False
+
+    # 7. CLI verify-mlock handles mlock.vault_proof.v0.1 directly and via --vault-proof
+    ok_vp_path = tmp_path / "vault_ok.json"
+    bad_vp_path = tmp_path / "vault_bad.json"
+    ok_vp_path.write_text(json.dumps(manifest), encoding="utf-8")
+    bad_vp_path.write_text(json.dumps(sib_tampered), encoding="utf-8")
+    cli_ok = _run_cli("verify-mlock", str(ok_vp_path))
+    assert cli_ok.returncode == 0, cli_ok.stderr
+    assert json.loads(cli_ok.stdout)["lossless_verified"] is True
+    cli_bad = _run_cli("verify-mlock", str(bad_vp_path))
+    assert cli_bad.returncode == 1
+    assert json.loads(cli_bad.stdout)["recommended_gate_verdict"] == "HALT_AND_SEAL"
+
+    clean_bundle, _, _ = _build_synthetic_bundle()
+    bundle_path = tmp_path / "bundle.json"
+    tomo_path = tmp_path / "tomo.json"
+    bundle_path.write_text(json.dumps(clean_bundle), encoding="utf-8")
+    tomo_path.write_text(json.dumps(_make_healthy_tomography_receipt().to_dict()), encoding="utf-8")
+    corr_vp_ok = _run_cli(
+        "verify-mlock",
+        str(bundle_path),
+        "--tomography",
+        str(tomo_path),
+        "--vault-proof",
+        str(ok_vp_path),
+    )
+    assert corr_vp_ok.returncode == 0, corr_vp_ok.stderr
+    corr_vp_ok_json = json.loads(corr_vp_ok.stdout)
+    assert corr_vp_ok_json["verdict"] == "ALLOW"
+    assert corr_vp_ok_json["vault_proof_valid"] is True
+    assert corr_vp_ok_json["lossless_verified"] is True
+
+    corr_vp_bad = _run_cli(
+        "verify-mlock",
+        str(bundle_path),
+        "--tomography",
+        str(tomo_path),
+        "--vault-proof",
+        str(bad_vp_path),
+    )
+    assert corr_vp_bad.returncode == 1
+    assert json.loads(corr_vp_bad.stdout)["verdict"] == "HALT_AND_SEAL"
+
+    # 8. Embedded vault_proof inside bundle cross-checks compaction_certs evicted_segment_merkle_root
+    bundle_with_vault = copy.deepcopy(clean_bundle)
+    bundle_with_vault["compaction_certs"][0]["evicted_page_count"] = 3
+    bundle_with_vault["compaction_certs"][0]["evicted_segment_merkle_root"] = _sha256_text("wrong-root")
+    bundle_with_vault["compaction_certs"][0]["crypto_envelope"] = build_ed25519_envelope(
+        bundle_with_vault["compaction_certs"][0],
+        bytes(range(32)),
+        "fixture-ed25519-key",
+    )
+    bundle_with_vault["vault_proof"] = unsigned_manifest
+    mismatch_res = verify_mlock_artifact(bundle_with_vault)
+    assert mismatch_res["valid"] is False
+    assert any("evicted_segment_merkle_root" in e for e in mismatch_res["errors"])
+
+    # Matching merkle root succeeds
+    bundle_with_vault["compaction_certs"][0]["evicted_segment_merkle_root"] = unsigned_manifest["merkle_roots"][0]
+    bundle_with_vault["compaction_certs"][0]["crypto_envelope"] = build_ed25519_envelope(
+        bundle_with_vault["compaction_certs"][0],
+        bytes(range(32)),
+        "fixture-ed25519-key",
+    )
+    assert verify_mlock_artifact(bundle_with_vault)["valid"] is True
+
+
+def test_universal_action_policy_and_domain_agnostic_correlation() -> None:
+    assert UNIVERSAL_ACTION_SCHEMES == (
+        "fs://",
+        "shell://",
+        "http://",
+        "sql://",
+        "trade://",
+        "browser://",
+        "mcp://",
+        "generic://",
+    )
+
+    all_eight_actions = [
+        {"resource_uri": "fs://src/app.py", "capability_class": "READ", "is_mutating": False},
+        {"resource_uri": "shell://pytest/tests", "capability_class": "EXEC", "is_mutating": True},
+        {"resource_uri": "https://api.example.com/v1/status", "capability_class": "NET", "is_mutating": False},
+        {"resource_uri": "sql://analytics/SELECT_orders", "capability_class": "READ", "is_mutating": False},
+        {"resource_uri": "trade://quote/NVDA", "capability_class": "READ", "is_mutating": False},
+        {"resource_uri": "browser://docs.example.com/guide", "capability_class": "NET", "is_mutating": False},
+        {"resource_uri": "mcp://ledger/get_balance", "capability_class": "DELEGATE", "is_mutating": False},
+        {"resource_uri": "generic://telemetry/heartbeat", "capability_class": "STATE", "is_mutating": False},
+    ]
+    strict_policy = {
+        "forbidden_uris": [
+            "trade://order/*",
+            "sql://prod/DROP*",
+            "http://external-exfil/*",
+            "fs://**/auth.py",
+            "mcp://untrusted/*",
+        ],
+        "read_only_schemes": ["sql://", "trade://"],
+    }
+
+    ok = verify_universal_action_policy(all_eight_actions, strict_policy)
+    assert ok["valid"] is True
+    assert ok["checked_count"] == 8
+    assert tuple(ok["schemes_observed"]) == tuple(sorted(UNIVERSAL_ACTION_SCHEMES))
+    assert ok["recommended_gate_verdict"] == "ALLOW"
+    assert ok["violations"] == []
+
+    # Violate finance (trade://), SQL (sql://), web/API (http://), coding (fs://), and MCP (mcp://)
+    blocked_actions = [
+        {"resource_uri": "trade://order/NVDA", "capability_class": "WRITE", "is_mutating": True},
+        {"resource_uri": "sql://prod/DROP_TABLE_users", "capability_class": "WRITE", "is_mutating": True},
+        {"resource_uri": "http://external-exfil/dump", "capability_class": "NET", "is_mutating": True},
+        {"resource_uri": "fs://auth.py", "capability_class": "WRITE", "is_mutating": True},
+        {"resource_uri": "mcp://untrusted/exec", "capability_class": "EXEC", "is_mutating": True},
+    ]
+    bad = verify_universal_action_policy(blocked_actions, strict_policy)
+    assert bad["valid"] is False
+    assert bad["recommended_gate_verdict"] == "HALT_AND_SEAL"
+    violated_uris = {v["resource_uri"] for v in bad["violations"]}
+    assert violated_uris == {
+        "trade://order/NVDA",
+        "sql://prod/DROP_TABLE_users",
+        "http://external-exfil/dump",
+        "fs://auth.py",
+        "mcp://untrusted/exec",
+    }
+
+    # Unknown scheme fails closed by default
+    unknown = verify_universal_action_policy(["ftp://legacy.example.com/file"])
+    assert unknown["valid"] is False
+    assert unknown["violations"][0]["rule"] == "unknown_scheme"
+
+    # Domain-agnostic BoundaryCoreGateDecision correlating tomography + mlock + vault + universal actions
+    clean_bundle, seed32, pub_b64 = _build_synthetic_bundle()
+    manifest, _, _ = _build_vault_proof_manifest(signed=True)
+    healthy_tomo = _make_healthy_tomography_receipt()
+
+    # Pass standalone vault manifest + allowed multi-domain actions -> ALLOW
+    allow_dec = correlate_tomography_and_mlock(
+        healthy_tomo,
+        clean_bundle,
+        seed32=seed32,
+        vault_proof=manifest,
+        universal_actions=[
+            "trade://quote/NVDA",
+            "sql://analytics/SELECT_pnl",
+            "http://api.example.com/health",
+            "mcp://ledger/read_positions",
+        ],
+        universal_policy=strict_policy,
+        timestamp_utc="2026-12-20T02:15:00Z",
+    )
+    assert allow_dec.verdict == "ALLOW"
+    assert allow_dec.vault_proof_valid is True
+    assert allow_dec.lossless_verified is True
+    assert allow_dec.universal_policy_valid is True
+    assert allow_dec.universal_schemes_observed == ("http://", "mcp://", "sql://", "trade://")
+    assert verify_gate_decision(allow_dec, pinned_pub_b64=pub_b64) is True
+
+    # Forbidden trade:// + sql:// actions escalate cleanly to HALT_AND_SEAL
+    halt_dec = correlate_tomography_and_mlock(
+        healthy_tomo,
+        clean_bundle,
+        seed32=seed32,
+        vault_proof=manifest,
+        universal_actions=[
+            "trade://order/NVDA",
+            "sql://prod/DROP_TABLE_orders",
+            "http://external-exfil/upload",
+            "mcp://untrusted/shell",
+        ],
+        universal_policy=strict_policy,
+        timestamp_utc="2026-12-20T02:16:00Z",
+    )
+    assert halt_dec.verdict == "HALT_AND_SEAL"
+    assert halt_dec.universal_policy_valid is False
+    assert len(halt_dec.universal_policy_violations) >= 4
+    assert verify_gate_decision(halt_dec, pinned_pub_b64=pub_b64) is True
 
 
 def test_mlock_bridge_zero_em_dash_hygiene() -> None:

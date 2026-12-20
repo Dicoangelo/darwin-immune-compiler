@@ -69,7 +69,10 @@ from .mlock_bridge import (
     PAIRED_RECEIPT_SCHEMA_VERSION,
     PQC_RESERVED_ALG,
     SIGTHRASH_ALERT_SCHEMA_VERSION,
+    UNIVERSAL_ACTION_SCHEMES,
+    UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION,
     VALID_GATE_VERDICTS,
+    VAULT_PROOF_SCHEMA_VERSION,
     VERIFY_RESULT_SCHEMA_VERSION,
     BoundaryCoreGateDecision,
     build_ed25519_envelope,
@@ -80,9 +83,12 @@ from .mlock_bridge import (
     generate_ed25519_keypair,
     jcs_canonicalize,
     jcs_sha256_canonical,
+    merkle_root,
     verify_ed25519_envelope,
     verify_gate_decision,
+    verify_merkle_proof,
     verify_mlock_artifact,
+    verify_universal_action_policy,
 )
 from .v3_tomography import (
     AnchorDriftGuard,
@@ -112,7 +118,7 @@ from .v3_tomography import (
     verify_tomography_receipt,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 __spec_version__ = "BoundaryCore Tomography Spec v3.0"
 
 __all__ = [
@@ -169,7 +175,10 @@ __all__ = [
     "SpecInvariant",
     "TomographyReceipt",
     "TraceEvent",
+    "UNIVERSAL_ACTION_SCHEMES",
+    "UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION",
     "VALID_GATE_VERDICTS",
+    "VAULT_PROOF_SCHEMA_VERSION",
     "VERIFY_RESULT_SCHEMA_VERSION",
     "VerifierAuditGate",
     "VerifierAuditReport",
@@ -202,6 +211,7 @@ __all__ = [
     "jcs_sha256_canonical",
     "kl_bernoulli",
     "logit",
+    "merkle_root",
     "pearson_correlation",
     "sanitize_text",
     "score_center_map",
@@ -215,6 +225,8 @@ __all__ = [
     "utc_now_iso",
     "verify_ed25519_envelope",
     "verify_gate_decision",
+    "verify_merkle_proof",
     "verify_mlock_artifact",
     "verify_tomography_receipt",
+    "verify_universal_action_policy",
 ]

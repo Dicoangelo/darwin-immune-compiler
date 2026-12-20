@@ -3,7 +3,7 @@
 Commands:
   darwin-immune demo <harness|quant> [--generations 25] [--population 24] [--seed 42] [--out-dir P] [--open] [--json]
   darwin-immune red-team [--domain harness|quant|all] [--seed 42] [--json]
-  boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--strict-gate]
+  boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--vault-proof VAULT_JSON] [--strict-gate]
 """
 
 from __future__ import annotations
@@ -183,6 +183,7 @@ def _cmd_verify_mlock(args: argparse.Namespace) -> int:
             args.tomography,
             args.path,
             pinned_pub_b64=args.pubkey,
+            vault_proof=args.vault_proof,
         )
         _emit_json(decision.to_dict())
         if decision.verdict in ("QUARANTINE", "HALT_AND_SEAL"):
@@ -192,6 +193,26 @@ def _cmd_verify_mlock(args: argparse.Namespace) -> int:
         return 0
 
     result = verify_mlock_artifact(args.path, pinned_pub_b64=args.pubkey)
+    if args.vault_proof is not None:
+        vp_result = verify_mlock_artifact(args.vault_proof, pinned_pub_b64=args.pubkey)
+        vp_ok = bool(vp_result["valid"] and vp_result["artifact_type"] == "vault_proof")
+        result["vault_proof_result"] = vp_result
+        if not vp_ok:
+            result["valid"] = False
+            result["recommended_gate_verdict"] = "HALT_AND_SEAL"
+            if vp_result["artifact_type"] != "vault_proof":
+                result["errors"] = list(result["errors"]) + [
+                    f"vault_proof: expected artifact_type 'vault_proof', got {vp_result['artifact_type']!r}"
+                ]
+            else:
+                result["errors"] = list(result["errors"]) + list(vp_result["errors"])
+        if vp_result.get("lossless_verified") is not None:
+            cur_ll = result.get("lossless_verified")
+            result["lossless_verified"] = (
+                vp_result["lossless_verified"]
+                if cur_ll is None
+                else bool(cur_ll and vp_result["lossless_verified"])
+            )
     _emit_json(result)
     if not result["valid"]:
         return 1
@@ -243,11 +264,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mlock = sub.add_parser(
         "verify-mlock",
-        help="Verify an mlock-lease artifact/bundle offline or correlate with a TomographyReceipt.",
+        help=(
+            "Verify an mlock-lease artifact, audit report, vault proof "
+            "(mlock.vault_proof.v0.1), or bundle offline, or correlate with a TomographyReceipt."
+        ),
     )
     p_mlock.add_argument(
         "path",
-        help="Path to mlock-lease JSON artifact or bundle file.",
+        help="Path to mlock-lease JSON artifact (bundle, audit report, or mlock.vault_proof.v0.1).",
     )
     p_mlock.add_argument(
         "--pubkey",
@@ -258,6 +282,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--tomography",
         default=None,
         help="Optional path to a TomographyReceipt JSON file to emit a correlated BoundaryCoreGateDecision.",
+    )
+    p_mlock.add_argument(
+        "--vault-proof",
+        default=None,
+        help="Optional path to an mlock.vault_proof.v0.1 JSON manifest or page proof to verify/correlate.",
     )
     p_mlock.add_argument(
         "--strict-gate",
