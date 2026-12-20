@@ -2,7 +2,7 @@
 
 > **Public Product Name & Disambiguation:** Publicly branded as **Metaventions BoundaryCore** (extrinsic state-boundary governance). The repository URL (`darwin-immune-compiler`) and Python import path (`darwin_immune`) stay intact for link compatibility. This project is independent of `ZJU-LLM-Safety/DARWIN`, `DarwinAI`, `PureDarwin`, `DarwinOps`, `logannye/biocompiler`, and `imbue-ai/darwinian_evolver`.
 >
-> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.5.0`** (`__version__ = "0.5.0"`), adding the **Cross-Family Spectral Contagion Radar** (`spectral_radar.py`, `boundarycore.spectral_radar.v0.1` Ed25519-signed receipts, Marchenko-Pastur bulk-edge excursion, Unified Rank-per-Dollar pruning, and the deterministic 2-track benchmark + 100 null controls) on top of `v0.4.1` `mlock.vault_proof.v0.1` verification and universal action policy checks, while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
+> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.6.0`** (`__version__ = "0.6.0"`), adding the **Range-Nullspace Proof-Carrying Kernel** (`rn_kernel.py`, `rn_kernel.report.v0.1` Ed25519-signed receipts, orthogonal `P_meas` / `P_null` state decomposition, hideability scores, `psd_w2` prior-sensitivity shift, anti-prior-healing anomaly anchor, D-optimal next-sensor planning, and deterministic 3-scenario benchmark + 50-null / 25-hallucination calibration) on top of `v0.5.0` Cross-Family Spectral Contagion Radar and `v0.4.1` `mlock.vault_proof.v0.1` verification, while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
 
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
@@ -50,10 +50,11 @@ flowchart LR
 | `v3_tomography.py` | Darwin-Immune v3.0 Silent Collapse Tomography boundary sensors + SHA-256 receipts | `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard`, `MissionFileGate`, `SilentCollapseTomography` |
 | `mlock_bridge.py` | BoundaryCore v0.4.1 zero-dep `mlock-lease`, lossless vault proof, and universal policy verifier (RFC 8785 JCS + SHA-256 Merkle + RFC 8032 Ed25519) | `verify_mlock_artifact`, `verify_merkle_proof`, `verify_universal_action_policy`, `correlate_tomography_and_mlock`, `BoundaryCoreGateDecision`, `verify_gate_decision` |
 | `spectral_radar.py` | BoundaryCore v0.5.0 Cross-Family Spectral Contagion Radar (subspace principal angles `C_spec`, Marchenko-Pastur bulk edge, Joint RMS Spread Illusion, Unified Rank-per-Dollar, Ed25519-signed receipts) | `SpectralContagionRadar`, `compute_subspace_alignment`, `marchenko_pastur_bulk_edge`, `UnifiedRankPerDollarReport`, `run_spectral_contagion_benchmark`, `verify_spectral_radar_receipt` |
+| `rn_kernel.py` | BoundaryCore v0.6.0 Range-Nullspace Proof-Carrying Kernel (`rn_kernel.report.v0.1` signed receipts, `P_meas`/`P_null` projectors, hideability `rho(v)`, `psd_w2` prior shift, anti-prior-healing anomaly anchor, D-optimal next-sensor planner) | `RangeNullspaceKernel`, `decompose_range_nullspace`, `compute_pseudoinverse`, `build_rn_kernel_receipt`, `run_rn_kernel_benchmark`, `verify_rn_kernel_receipt` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
-| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar` |
+| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar`, `rn-kernel` |
 
 ---
 
@@ -276,6 +277,36 @@ boundarycore spectral-radar --benchmark --seed 42 --out out/spectral_contagion_r
 
 # Verify signed receipt offline (exit 0 valid, exit 1 tampered/invalid)
 boundarycore spectral-radar --verify out/spectral_contagion_report.json
+```
+
+---
+
+## BoundaryCore v0.6.0: Range-Nullspace Proof-Carrying Kernel
+
+`src/darwin_immune/rn_kernel.py` (pure Python 3.10+ stdlib only, zero external dependencies, zero `numpy`/`scipy`) splits every reconstructed state `x_hat` into what stacked sensors actually measure (`range(J_joint^T)`) versus what priors fill in (`ker(J_joint)`), reusing `jacobi_eigen_symmetric` / `singular_values_stdlib` from `v3_tomography.py`, Ed25519 + RFC 8785 JCS + `ML-DSA-65` reserved envelopes from `mlock_bridge.py`, and exact Fisher / Wilson statistics from `spectral_radar.py`.
+
+- **Exact Range-Nullspace Decomposition (`decompose_range_nullspace`, `compute_pseudoinverse`):** Forms `I_data = J_joint^T W J_joint` (`W = Sigma_y^-1`), computes orthonormal bases `V_r` and `V_null`, orthogonal projectors `P_meas = V_r V_r^T` and `P_null = I - P_meas`, Moore-Penrose pseudoinverse `J^+`, rank, nullity, and condition number `sigma_max / sigma_min_pos`.
+- **Four Typed Audit Objects (`RangeNullspaceKernel.audit`):** Emits `evidenced` (`eer`, `p_meas_vector`, `rank`, `dfs`), `prior_inferred` (`pfr`, `p_null_vector`, `nullity`, `psd_w2`, `quarantined_from_action`), `anomaly_anchor` (`triggered`, `chi2_red`, `max_abs_z`, `residual_vector`, `anti_prior_healing_locked`, `flagged_indices`), and `next_orthogonal_sensor` (`candidates`, `recommended`), gated by `ESCALATE_ANOMALY` > `QUARANTINE_NULLSPACE` > `ALLOW`.
+- **Hideability & D-Optimal Sensor Planning:** Scores each feature direction with `rho(v) = ||W^(1/2) J v||_2 / (||W^(1/2) J||_op * ||v||_2)` (`< 0.15` `HIDEABLE_IN_NULLSPACE`, `< 0.45` `WEAKLY_OBSERVABLE`, `>= 0.45` `EVIDENCED`), and ranks candidate sensors by exact `delta_logdet = log(det(I_joint + I_prior + I_cand)) - log(det(I_joint + I_prior))`, `gain_per_dollar`, and `nullspace_coverage`.
+- **Signed Receipt (`rn_kernel.report.v0.1`):** Ed25519-signed JCS receipt (`pqc_reserved_alg: "ML-DSA-65"`) with `scope_and_non_leakage: {"proves_byte_commitment_only": true, "empirical_scope": "deterministic_local_benchmark"}` and fail-closed `verify_rn_kernel_receipt(path_or_dict, pubkey_b64=None)`.
+
+### Verified Deterministic 3-Scenario Benchmark (`seed=42`, `out/rn_kernel_report.json`)
+
+- **Scenario 1 (`single_sensor_nullspace`):** 4D state with Sensor 1 only -> `rank = 2`, `nullity = 2`, `EER = 0.38095238`, `PFR = 0.61904762`, `DFS = 1.99004975`, `psd_w2 = 2.1023796`, verdict **`QUARANTINE_NULLSPACE`**. Hideability separates `nullspace_diff_claim` (`rho = 0.0`, `HIDEABLE_IN_NULLSPACE`), `weak_mixed_claim` (`rho = 0.31622777`, `WEAKLY_OBSERVABLE`), and `observable_sum_claim` (`rho = 1.0`, `EVIDENCED`). Recommends `sensor_2_orthogonal_diff` (`delta_logdet = 10.60660982`, `gain_per_dollar = 0.1060661`, `nullspace_coverage = 0.99502488`).
+- **Scenario 2 (`joint_nullspace_collapse`):** Stack Sensor 1 + Sensor 2 -> `rank = 4`, `nullity = 0`, `condition_number = 1.0`, `EER = 1.0`, `PFR = 0.0`, `DFS = 3.9800995`, `bayesian_precision_share = [0.99502488] * 4`, `psd_w2 = 0.0104596` (**`99.5025%` collapse** from Scenario 1), verdict **`ALLOW`**.
+- **Scenario 3 (`prior_healing_anomaly`):** Under-constrained sensor with conflicting outlier measurement `[0.0, 0.0, 1.2]` evaluated at exact MAP reconstruction -> `chi2_red = 71.46667106`, `max_abs_z = 6.01496259`, `flagged_indices = [0, 2]`, `anti_prior_healing_locked = true`, verdict **`ESCALATE_ANOMALY`**.
+- **Hideability Calibration (50 null vs 25 planted hallucinations):** **`0/50`** null false positives (Wilson 95% CI `[0.0, 0.0713476]`, `min rho = 0.98958987`) vs **`25/25`** planted detections (Wilson 95% CI `[0.86680775, 1.0]`, `max rho = 0.05931043`), exact two-sided Fisher **`p = 1.902e-20`**.
+- **Signed Artifact Digests:** `22,702` bytes, `content_sha256 = b614f405197b32bcd09a02b618d7b1ddcd4667d3eca9889031e879ae401cfea4`, `file_sha256 = 04a84e8ba320bbf5a183326cf2e4fbe981d531f4e9661763e13b44180f688abe`, Ed25519 pubkey SHA-256 fingerprint `3672db902d12b225ff0be40509e7e92b81658d802ea952dc6d840021c59b4f17`.
+
+```bash
+# Run deterministic 3-scenario benchmark + calibration and write Ed25519-signed receipt
+boundarycore rn-kernel --benchmark --seed 42 --out out/rn_kernel_report.json
+
+# Audit a custom JSON sensor spec and emit a signed rn_kernel.report.v0.1 receipt
+boundarycore rn-kernel --audit path/to/input.json --out path/to/receipt.json
+
+# Verify signed receipt offline (exit 0 valid, exit 1 tampered/invalid)
+boundarycore rn-kernel --verify out/rn_kernel_report.json
 ```
 
 ---

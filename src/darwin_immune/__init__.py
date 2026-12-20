@@ -1,4 +1,4 @@
-"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, and Spectral Contagion Radar v0.5.0."""
+"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, Spectral Contagion Radar v0.5.0, and Range-Nullspace Kernel v0.6.0."""
 
 from __future__ import annotations
 
@@ -90,6 +90,19 @@ from .mlock_bridge import (
     verify_mlock_artifact,
     verify_universal_action_policy,
 )
+from .rn_kernel import (
+    HIDEABILITY_LABELS,
+    RN_ACTION_VERDICTS,
+    RN_KERNEL_EMPIRICAL_SCOPE,
+    RN_KERNEL_SCHEMA_VERSION,
+    RNDecomposition,
+    RangeNullspaceKernel,
+    build_rn_kernel_receipt,
+    compute_pseudoinverse,
+    decompose_range_nullspace,
+    run_rn_kernel_benchmark,
+    verify_rn_kernel_receipt,
+)
 from .spectral_radar import (
     SPECTRAL_RADAR_EMPIRICAL_SCOPE,
     SPECTRAL_RADAR_SCHEMA_VERSION,
@@ -137,7 +150,7 @@ from .v3_tomography import (
     verify_tomography_receipt,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __spec_version__ = "BoundaryCore Tomography Spec v3.0"
 
 __all__ = [
@@ -176,6 +189,7 @@ __all__ = [
     "FamilySpectralProfile",
     "GATE_DECISION_SCHEMA_VERSION",
     "GenerationPoint",
+    "HIDEABILITY_LABELS",
     "LEASE_SCHEMA_VERSION",
     "MarchenkoPasturReport",
     "MissionContract",
@@ -188,6 +202,11 @@ __all__ = [
     "PreMortemAntibodyLedger",
     "PreMortemScore",
     "ProposedAction",
+    "RNDecomposition",
+    "RN_ACTION_VERDICTS",
+    "RN_KERNEL_EMPIRICAL_SCOPE",
+    "RN_KERNEL_SCHEMA_VERSION",
+    "RangeNullspaceKernel",
     "RedTeamAttack",
     "RedTeamReport",
     "SIGTHRASH_ALERT_SCHEMA_VERSION",
@@ -218,15 +237,18 @@ __all__ = [
     "audit_colosseum_notes",
     "benjamini_hochberg_fdr",
     "build_ed25519_envelope",
+    "build_rn_kernel_receipt",
     "build_spectral_radar_receipt",
     "canonical_epitope",
     "canonical_json",
     "canonicalize_jcs",
     "compute_hypervolume_3d",
+    "compute_pseudoinverse",
     "compute_subspace_alignment",
     "correlate_tomography_and_mlock",
     "cosine_similarity",
     "dead_salmon_null_gate",
+    "decompose_range_nullspace",
     "ed25519_public_from_seed",
     "ed25519_sign",
     "ed25519_verify",
@@ -246,6 +268,7 @@ __all__ = [
     "marchenko_pastur_bulk_edge",
     "merkle_root",
     "pearson_correlation",
+    "run_rn_kernel_benchmark",
     "run_spectral_contagion_benchmark",
     "sanitize_text",
     "score_center_map",
@@ -261,6 +284,7 @@ __all__ = [
     "verify_gate_decision",
     "verify_merkle_proof",
     "verify_mlock_artifact",
+    "verify_rn_kernel_receipt",
     "verify_spectral_radar_receipt",
     "verify_tomography_receipt",
     "verify_universal_action_policy",

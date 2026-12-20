@@ -5,6 +5,7 @@ Commands:
   darwin-immune red-team [--domain harness|quant|all] [--seed 42] [--json]
   boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--vault-proof VAULT_JSON] [--strict-gate]
   boundarycore spectral-radar [--benchmark --seed 42 --out PATH | --verify PATH [--pubkey B64]]
+  boundarycore rn-kernel [--benchmark --seed 42 --out PATH | --audit INPUT_JSON [--out PATH] | --verify PATH [--pubkey B64]] [--json]
 """
 
 from __future__ import annotations
@@ -24,6 +25,12 @@ from .core import DomainAdapter, evolve_domain
 from .immune import sanitize_text, to_dict
 from .mlock_bridge import correlate_tomography_and_mlock, verify_mlock_artifact
 from .observatory import render_observatory
+from .rn_kernel import (
+    RangeNullspaceKernel,
+    build_rn_kernel_receipt,
+    run_rn_kernel_benchmark,
+    verify_rn_kernel_receipt,
+)
 from .spectral_radar import run_spectral_contagion_benchmark, verify_spectral_radar_receipt
 
 
@@ -261,6 +268,132 @@ def _cmd_spectral_radar(args: argparse.Namespace) -> int:
     return 0 if verdict["valid"] else 1
 
 
+def _cmd_rn_kernel(args: argparse.Namespace) -> int:
+    if args.verify is not None:
+        result = verify_rn_kernel_receipt(args.verify, pubkey_b64=args.pubkey)
+        _emit_json(result)
+        return 0 if result["valid"] else 1
+
+    if args.audit is not None:
+        in_path = Path(args.audit)
+        raw_input = json.loads(in_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_input, dict):
+            raise ValueError(f"--audit input must be a JSON object: {in_path}")
+        kernel = RangeNullspaceKernel()
+        audit_report = kernel.audit(
+            sensors=raw_input["sensors"],
+            y_obs=raw_input["y_obs"],
+            x_hat=raw_input.get("x_hat"),
+            x_prior_a=raw_input.get("x_prior_a"),
+            x_prior_b=raw_input.get("x_prior_b"),
+            prior_var=float(raw_input.get("prior_var", 1.0)),
+            feature_claims=raw_input.get("feature_claims"),
+            candidate_sensors=raw_input.get("candidate_sensors"),
+            min_eer=float(raw_input.get("min_eer", 0.65)),
+            anomaly_chi2_threshold=float(raw_input.get("anomaly_chi2_threshold", 2.5)),
+            anomaly_z_threshold=float(raw_input.get("anomaly_z_threshold", 3.0)),
+        )
+        sig_seed = hashlib.sha256(
+            f"rn_kernel.report.v0.1:audit:seed={int(args.seed)}".encode("utf-8")
+        ).digest()
+        receipt = build_rn_kernel_receipt(
+            audit_report,
+            signing_seed=sig_seed,
+            key_id=f"boundarycore-rn-kernel-audit-seed-{int(args.seed)}",
+            empirical_scope="local_audit_input",
+            attestation_level="self_signed",
+        )
+        if args.out is not None:
+            out_path = Path(args.out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(sanitize_text(json.dumps(receipt, indent=2, sort_keys=False)) + "\n", encoding="utf-8")
+            verdict = verify_rn_kernel_receipt(out_path, pubkey_b64=args.pubkey)
+            if args.json:
+                _emit_json(receipt)
+            else:
+                _emit_json(
+                    {
+                        "schema_version": receipt["schema_version"],
+                        "out_path": str(out_path),
+                        "content_sha256": receipt["content_sha256"],
+                        "file_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
+                        "public_key_fingerprint": verdict["public_key_fingerprint"],
+                        "verified": bool(verdict["valid"]),
+                        "action_verdict": receipt["action_verdict"],
+                        "metrics": receipt["metrics"],
+                    }
+                )
+            return 0 if verdict["valid"] else 1
+        _emit_json(receipt if args.json else audit_report)
+        return 0
+
+    out_path = Path(args.out) if args.out is not None else Path("out/rn_kernel_report.json")
+    receipt = run_rn_kernel_benchmark(seed=args.seed, out_path=out_path)
+    file_sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    verdict = verify_rn_kernel_receipt(out_path, pubkey_b64=args.pubkey)
+    if args.json:
+        _emit_json(receipt)
+        return 0 if verdict["valid"] else 1
+
+    s1 = receipt["scenarios"]["single_sensor_nullspace"]
+    s2 = receipt["scenarios"]["joint_nullspace_collapse"]
+    s3 = receipt["scenarios"]["prior_healing_anomaly"]
+    cal = receipt["hideability_calibration"]
+    _emit_json(
+        {
+            "schema_version": receipt["schema_version"],
+            "out_path": str(out_path),
+            "bytes": out_path.stat().st_size,
+            "content_sha256": receipt["content_sha256"],
+            "file_sha256": file_sha,
+            "public_key_fingerprint": verdict["public_key_fingerprint"],
+            "verified": bool(verdict["valid"]),
+            "seed": args.seed,
+            "scenarios": {
+                "single_sensor_nullspace": {
+                    "action_verdict": s1["action_verdict"],
+                    "rank": s1["metrics"]["rank"],
+                    "nullity": s1["metrics"]["nullity"],
+                    "eer": s1["metrics"]["eer"],
+                    "pfr": s1["metrics"]["pfr"],
+                    "psd_w2": s1["metrics"]["psd_w2"],
+                    "recommended_sensor": (
+                        s1["next_orthogonal_sensor"]["recommended"]["name"]
+                        if s1["next_orthogonal_sensor"]["recommended"]
+                        else None
+                    ),
+                },
+                "joint_nullspace_collapse": {
+                    "action_verdict": s2["action_verdict"],
+                    "rank": s2["metrics"]["rank"],
+                    "nullity": s2["metrics"]["nullity"],
+                    "condition_number": s2["metrics"]["condition_number"],
+                    "eer": s2["metrics"]["eer"],
+                    "pfr": s2["metrics"]["pfr"],
+                    "dfs": s2["metrics"]["dfs"],
+                    "psd_w2": s2["metrics"]["psd_w2"],
+                },
+                "prior_healing_anomaly": {
+                    "action_verdict": s3["action_verdict"],
+                    "triggered": s3["anomaly_anchor"]["triggered"],
+                    "anti_prior_healing_locked": s3["anomaly_anchor"]["anti_prior_healing_locked"],
+                    "chi2_red": s3["anomaly_anchor"]["chi2_red"],
+                    "max_abs_z": s3["anomaly_anchor"]["max_abs_z"],
+                },
+            },
+            "calibration": {
+                "null_false_positives": cal["null_false_positives"],
+                "null_trials_total": cal["null_trials_total"],
+                "planted_detected": cal["planted_detected"],
+                "planted_trials_total": cal["planted_trials_total"],
+                "fisher_exact_two_sided_p": cal["fisher_exact_two_sided_p"],
+                "fisher_exact_two_sided_p_str": cal["fisher_exact_two_sided_p_str"],
+            },
+        }
+    )
+    return 0 if verdict["valid"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="darwin-immune",
@@ -362,6 +495,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional pinned base64 Ed25519 public key overriding receipt metadata.",
     )
     p_radar.set_defaults(func=_cmd_spectral_radar)
+
+    p_rn = sub.add_parser(
+        "rn-kernel",
+        help="Run the Range-Nullspace Proof-Carrying Kernel benchmark, audit an input JSON, or verify a signed receipt.",
+    )
+    rn_mode = p_rn.add_mutually_exclusive_group(required=True)
+    rn_mode.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Run the deterministic 3-scenario benchmark + 50-null/25-hallucination calibration and write a signed receipt.",
+    )
+    rn_mode.add_argument(
+        "--audit",
+        default=None,
+        help="Path to JSON input containing sensors, y_obs, x_hat, priors, feature_claims, and candidate_sensors.",
+    )
+    rn_mode.add_argument(
+        "--verify",
+        default=None,
+        help="Verify an rn_kernel.report.v0.1 signed receipt JSON offline (exit 0 valid, 1 invalid).",
+    )
+    p_rn.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    p_rn.add_argument(
+        "--out",
+        default=None,
+        help="Output path for signed receipt JSON (defaults to out/rn_kernel_report.json for --benchmark).",
+    )
+    p_rn.add_argument(
+        "--pubkey",
+        default=None,
+        help="Optional pinned base64 Ed25519 public key overriding receipt metadata.",
+    )
+    p_rn.add_argument("--json", action="store_true", help="Emit full JSON receipt/report output.")
+    p_rn.set_defaults(func=_cmd_rn_kernel)
 
     return parser
 
