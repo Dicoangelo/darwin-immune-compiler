@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "darwin-immune-compiler"
-version = "0.1.0"
-description = "Domain-agnostic 3D NSGA-II adversarial-immune evolutionary compiler with Score Centering, Dead-Salmon BH-FDR falsification, Mind-Virus R0 quarantine, and Colosseum collusion auditing"
+version = "0.4.0"
+description = "Metaventions BoundaryCore (formerly Darwin-Immune Compiler): immune verification compiler, Boundary Tomography (v3.0), RMS Spread Illusion guard, EffectiveDimensionReport, and mlock-lease certificate bridge"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -20,11 +20,14 @@ keywords = [
     "adversarial-robustness",
     "pareto-optimization",
     "benjamini-hochberg",
+    "boundarycore",
+    "mlock-lease",
 ]
 dependencies = []
 
 [project.scripts]
 darwin-immune = "darwin_immune.cli:main"
+boundarycore = "darwin_immune.cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

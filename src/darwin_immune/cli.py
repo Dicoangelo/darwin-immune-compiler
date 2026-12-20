@@ -1,8 +1,9 @@
-"""Command-line interface for darwin-immune-compiler.
+"""Command-line interface for darwin-immune-compiler (Metaventions BoundaryCore).
 
 Commands:
   darwin-immune demo <harness|quant> [--generations 25] [--population 24] [--seed 42] [--out-dir P] [--open] [--json]
   darwin-immune red-team [--domain harness|quant|all] [--seed 42] [--json]
+  boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--strict-gate]
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from .adapters.agent_harness import AgentHarnessAdapter
 from .adapters.quant_factors import QuantFactorAdapter
 from .core import DomainAdapter, evolve_domain
 from .immune import sanitize_text, to_dict
+from .mlock_bridge import correlate_tomography_and_mlock, verify_mlock_artifact
 from .observatory import render_observatory
 
 
@@ -175,12 +177,35 @@ def _cmd_red_team(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+def _cmd_verify_mlock(args: argparse.Namespace) -> int:
+    if args.tomography is not None:
+        decision = correlate_tomography_and_mlock(
+            args.tomography,
+            args.path,
+            pinned_pub_b64=args.pubkey,
+        )
+        _emit_json(decision.to_dict())
+        if decision.verdict in ("QUARANTINE", "HALT_AND_SEAL"):
+            return 1
+        if args.strict_gate and decision.verdict == "WARN":
+            return 1
+        return 0
+
+    result = verify_mlock_artifact(args.path, pinned_pub_b64=args.pubkey)
+    _emit_json(result)
+    if not result["valid"]:
+        return 1
+    if args.strict_gate and result["recommended_gate_verdict"] in ("QUARANTINE", "HALT_AND_SEAL"):
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="darwin-immune",
         description=(
-            "Darwin-Immune Evolutionary Compiler: domain-agnostic 3D NSGA-II Pareto "
-            "evolution with adversarial immune gates and Black Amethyst Observatory."
+            "Metaventions BoundaryCore (darwin-immune-compiler): immune verification "
+            "compiler, Boundary Tomography v3.0, and mlock-lease certificate bridge."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -215,6 +240,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_rt.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
     p_rt.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_rt.set_defaults(func=_cmd_red_team)
+
+    p_mlock = sub.add_parser(
+        "verify-mlock",
+        help="Verify an mlock-lease artifact/bundle offline or correlate with a TomographyReceipt.",
+    )
+    p_mlock.add_argument(
+        "path",
+        help="Path to mlock-lease JSON artifact or bundle file.",
+    )
+    p_mlock.add_argument(
+        "--pubkey",
+        default=None,
+        help="Optional pinned base64 Ed25519 public key overriding artifact metadata.",
+    )
+    p_mlock.add_argument(
+        "--tomography",
+        default=None,
+        help="Optional path to a TomographyReceipt JSON file to emit a correlated BoundaryCoreGateDecision.",
+    )
+    p_mlock.add_argument(
+        "--strict-gate",
+        action="store_true",
+        help="Exit 1 on QUARANTINE/HALT_AND_SEAL recommendations (or WARN when correlating).",
+    )
+    p_mlock.set_defaults(func=_cmd_verify_mlock)
 
     return parser
 

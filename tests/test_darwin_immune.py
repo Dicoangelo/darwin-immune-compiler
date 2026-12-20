@@ -460,8 +460,10 @@ def test_public_repo_hygiene_zero_private_tokens_zero_em_dashes_pdf_exists() -> 
     assert pyproject_path.exists()
     meta = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     assert meta["project"]["name"] == "darwin-immune-compiler"
+    assert meta["project"]["version"] == "0.4.0"
     assert meta["project"].get("dependencies", []) == []
     assert meta["project"]["scripts"]["darwin-immune"] == "darwin_immune.cli:main"
+    assert meta["project"]["scripts"]["boundarycore"] == "darwin_immune.cli:main"
 
     # 2. Verify LICENSE, README.md, .gitignore, and camera-ready arXiv PDF + TeX
     assert (REPO_ROOT / "LICENSE").exists()
