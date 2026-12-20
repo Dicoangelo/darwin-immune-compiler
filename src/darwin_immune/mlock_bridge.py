@@ -903,14 +903,24 @@ def _verify_paired_receipt(
     return errors, has_r1, is_circular, external_confirmed, all(pqc_flags) if pqc_flags else False
 
 
+def _extract_schema_version(data: Mapping[str, Any]) -> str | None:
+    raw = data.get("schema_version")
+    if isinstance(raw, str) and raw:
+        return raw
+    alt = data.get("schema")
+    if isinstance(alt, str) and alt:
+        return alt
+    return None
+
+
 def _detect_artifact_type(data: Mapping[str, Any]) -> str:
+    sv = _extract_schema_version(data)
     if isinstance(data.get("lease"), Mapping) or any(
         k in data for k in ("compaction_certs", "alerts", "paired_receipts")
     ):
-        if data.get("schema_version") == AUDIT_REPORT_SCHEMA_VERSION:
+        if sv == AUDIT_REPORT_SCHEMA_VERSION:
             return "audit_report"
         return "bundle"
-    sv = data.get("schema_version")
     if sv == LEASE_SCHEMA_VERSION:
         return "lease"
     if sv == COMPACTION_CERT_SCHEMA_VERSION:
@@ -1037,7 +1047,7 @@ def verify_mlock_artifact(
         }
 
     artifact_type = _detect_artifact_type(data)
-    artifact_schema_version = data.get("schema_version") if isinstance(data.get("schema_version"), str) else None
+    artifact_schema_version = _extract_schema_version(data)
     default_pub, trusted_keys = _extract_default_pub(data, pinned_pub_b64)
 
     errors: list[str] = []
@@ -1048,13 +1058,43 @@ def verify_mlock_artifact(
     if artifact_type in ("bundle", "audit_report"):
         if artifact_type == "audit_report":
             checked["audit_reports"] = 1
+            is_v02_schema = data.get("schema") == AUDIT_REPORT_SCHEMA_VERSION and "schema_version" not in data
             if "mlock_verified" in data and data.get("mlock_verified") is not True:
                 errors.append("audit_report.mlock_verified: expected true (fail closed)")
             if "pre_mlock_sha256" in data or "post_mlock_sha256" in data:
                 if data.get("pre_mlock_sha256") != data.get("post_mlock_sha256"):
                     errors.append("audit_report: pre_mlock_sha256 != post_mlock_sha256 (fail closed)")
-            if isinstance(data.get("crypto_envelope"), Mapping):
-                env = data["crypto_envelope"]
+            if "content_sha256" in data or is_v02_schema:
+                claimed_sha = data.get("content_sha256")
+                if not _is_hex64(claimed_sha):
+                    errors.append("audit_report.content_sha256: missing or invalid 64-char hex SHA-256")
+                else:
+                    try:
+                        body = {
+                            k: v
+                            for k, v in data.items()
+                            if k not in ("content_sha256", "crypto_envelope")
+                        }
+                        computed_sha = jcs_sha256_canonical(body)
+                        if computed_sha != claimed_sha:
+                            errors.append(
+                                f"audit_report.content_sha256: mismatch "
+                                f"(expected {claimed_sha}, computed {computed_sha})"
+                            )
+                    except (TypeError, ValueError) as exc:
+                        errors.append(f"audit_report.content_sha256: canonicalization failed ({exc})")
+            if "scope_and_non_leakage" in data:
+                errors.extend(
+                    _validate_scope_and_non_leakage(
+                        data.get("scope_and_non_leakage"), "audit_report.scope_and_non_leakage"
+                    )
+                )
+            env = data.get("crypto_envelope")
+            top_pub = data.get("public_key_b64")
+            env_pub = env.get("public_key_b64") if isinstance(env, Mapping) else None
+            if isinstance(top_pub, str) and isinstance(env_pub, str) and top_pub != env_pub:
+                errors.append("audit_report.public_key_b64: does not match crypto_envelope.public_key_b64")
+            if isinstance(env, Mapping):
                 pqc_checks.append(
                     env.get("pqc_reserved_alg") == PQC_RESERVED_ALG and env.get("pqc_sig") is None
                 )
@@ -1062,6 +1102,8 @@ def verify_mlock_artifact(
                 ok, env_errs = verify_ed25519_envelope(data, env, pub, path="audit_report.crypto_envelope")
                 if not ok:
                     errors.extend(env_errs)
+            elif is_v02_schema:
+                errors.append("audit_report.crypto_envelope: missing signature envelope")
             elif "crypto_envelope" in data and data.get("crypto_envelope") is not None:
                 errors.append("audit_report.crypto_envelope: expected object or null")
 

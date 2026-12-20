@@ -597,6 +597,69 @@ def test_cli_verify_mlock_exit_codes(tmp_path: Path) -> None:
     assert json.loads(missing_proc.stdout)["valid"] is False
 
 
+def test_audit_report_schema_field_and_tamper_rejection(tmp_path: Path) -> None:
+    # Self-contained mlock-lease v0.2.0 shape using top-level "schema" (not "schema_version").
+    seed32 = bytes([7]) * 32
+    pub_b64 = base64.b64encode(ed25519_public_from_seed(seed32)).decode("ascii")
+    report_body: dict[str, Any] = {
+        "schema": AUDIT_REPORT_SCHEMA_VERSION,
+        "audit_id": "audit-fixture-001",
+        "generated_at_utc": "2026-12-20T01:23:43Z",
+        "pqc_reserved_alg": PQC_RESERVED_ALG,
+        "public_key_b64": pub_b64,
+        "privacy_posture": {"redacted": True, "raw_host_paths_emitted": False},
+        "trace_summary": {"events_kept": 120, "sessions_total": 4},
+        "detectors": {"sigthrash_v2": {"total_alerts": 0}},
+        "scope_and_non_leakage": {
+            "proves_byte_commitment_only": True,
+            "proves_factual_truth": False,
+            "proves_no_data_exfiltration": False,
+            "external_outcome_confirmed": True,
+            "raw_secrets_excluded": True,
+        },
+        "version": "0.2.0",
+    }
+    report: dict[str, Any] = {
+        **report_body,
+        "content_sha256": jcs_sha256_canonical(report_body),
+    }
+    report["crypto_envelope"] = build_ed25519_envelope(report, seed32, "audit-fixture-key")
+
+    ok = verify_mlock_artifact(report)
+    assert ok["valid"] is True, ok["errors"]
+    assert ok["artifact_type"] == "audit_report"
+    assert ok["artifact_schema_version"] == AUDIT_REPORT_SCHEMA_VERSION
+    assert ok["checked"]["audit_reports"] == 1
+    assert ok["pqc_ready"] is True
+
+    # 1-byte tamper in trace_summary fails both content_sha256 and Ed25519 envelope
+    tampered = copy.deepcopy(report)
+    tampered["trace_summary"]["events_kept"] = 121
+    bad = verify_mlock_artifact(tampered)
+    assert bad["valid"] is False
+    assert bad["recommended_gate_verdict"] == "HALT_AND_SEAL"
+    assert any("content_sha256" in e for e in bad["errors"])
+
+    # Mismatched top-level public_key_b64 fails closed
+    wrong_key = copy.deepcopy(report)
+    wrong_key["public_key_b64"] = base64.b64encode(ed25519_public_from_seed(bytes([8]) * 32)).decode("ascii")
+    assert verify_mlock_artifact(wrong_key)["valid"] is False
+
+    # Missing content_sha256 or crypto_envelope on v0.2.0 "schema" shape fails closed
+    stripped = copy.deepcopy(report)
+    stripped.pop("content_sha256")
+    stripped.pop("crypto_envelope")
+    assert verify_mlock_artifact(stripped)["valid"] is False
+
+    # CLI verify-mlock exit codes on valid vs tampered audit_report
+    ok_path = tmp_path / "audit_ok.json"
+    bad_path = tmp_path / "audit_bad.json"
+    ok_path.write_text(json.dumps(report), encoding="utf-8")
+    bad_path.write_text(json.dumps(tampered), encoding="utf-8")
+    assert _run_cli("verify-mlock", str(ok_path)).returncode == 0
+    assert _run_cli("verify-mlock", str(bad_path)).returncode == 1
+
+
 def test_mlock_bridge_zero_em_dash_hygiene() -> None:
     src_file = REPO_ROOT / "src" / "darwin_immune" / "mlock_bridge.py"
     text = src_file.read_text(encoding="utf-8")
