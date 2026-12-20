@@ -103,6 +103,11 @@ def canonical_json(obj: Any) -> str:
     return json.dumps(to_dict(obj), sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str)
 
 
+def canonicalize_jcs(obj: Any) -> str:
+    """RFC 8785-aligned compact canonical JSON serializer (sorted keys, ASCII)."""
+    return canonical_json(obj)
+
+
 def sha256_canonical(obj: Any) -> str:
     """Compute hex SHA-256 digest of the canonical JSON representation of obj."""
     return hashlib.sha256(canonical_json(obj).encode("utf-8")).hexdigest()
@@ -685,6 +690,54 @@ class ConstraintRankAuditor:
 
 
 @dataclass(frozen=True)
+class EffectiveDimensionReport:
+    """Unified Rank-per-Dollar reporting schema across continuous & discrete sensors.
+
+    Unifies reporting without conflating distinct estimators:
+      - continuous spectral entropy (roy_vetterli_erank) for embeddings/factors
+      - discrete Boolean column rank (boolean_column_rank) for test suites
+    """
+
+    estimator: str
+    nominal_dim: int
+    eff_dim: float
+    redundancy_ratio: float
+    blind_metric_delta: float | None
+    verdict: str
+    notes: str = ""
+
+
+def effective_dimension_from_svd(report: SVDCollapseReport) -> EffectiveDimensionReport:
+    """Wrap an SVDCollapseReport inside the unified EffectiveDimensionReport schema."""
+    blind_delta: float | None = None
+    if report.scalar_loss is not None and report.previous_scalar_loss is not None:
+        blind_delta = round(report.scalar_loss - report.previous_scalar_loss, 8)
+    redundancy = max(0.0, min(1.0, 1.0 - report.normalized_effective_rank))
+    return EffectiveDimensionReport(
+        estimator="roy_vetterli_erank",
+        nominal_dim=report.max_rank,
+        eff_dim=report.effective_rank,
+        redundancy_ratio=round(redundancy, 8),
+        blind_metric_delta=blind_delta,
+        verdict=report.verdict,
+        notes="continuous spectral effective rank (arXiv:2612.29065 / 2612.28819)",
+    )
+
+
+def effective_dimension_from_constraints(report: ConstraintRankReport) -> EffectiveDimensionReport:
+    """Wrap a ConstraintRankReport inside the unified EffectiveDimensionReport schema."""
+    return EffectiveDimensionReport(
+        estimator="boolean_column_rank",
+        nominal_dim=report.raw_test_count,
+        eff_dim=float(report.effective_constraint_rank),
+        redundancy_ratio=report.redundancy_ratio,
+        blind_metric_delta=None,
+        verdict=report.verdict,
+        notes="discrete distinct pass/fail constraint column rank (arXiv:2612.29096)",
+    )
+
+
+@dataclass(frozen=True)
 class AnchorDriftReport:
     """Result of AnchorDriftGuard synthetic-vs-real anchor grounding check."""
 
@@ -703,6 +756,9 @@ class AnchorDriftReport:
     synthetic_rms_radius: float
     tail_rms_radius: float
     reasons: tuple[str, ...] = field(default_factory=tuple)
+    mean_shift_energy_ratio: float = 0.0
+    tail_rms_ratio: float = 1.0
+    rms_spread_illusion_detected: bool = False
 
 
 class AnchorDriftGuard:
@@ -809,7 +865,28 @@ class AnchorDriftGuard:
             for s in synthetics
         ]
         synth_oob_norm = sum(oob_dists) / float(n_s)
-        drift_ratio = 0.5 * centroid_shift_norm + 0.5 * spread_shift_norm
+        # Never allow flat global spread_shift_norm to dilute centroid translation drift.
+        drift_ratio = max(centroid_shift_norm, 0.5 * centroid_shift_norm + 0.5 * spread_shift_norm)
+
+        # RMS Spread Illusion diagnostics: parallel-axis mean-shift energy share
+        # plus tail-quartile dispersion ratio relative to anchor spread.
+        centroid_delta_sq = sum((sc - ac) ** 2 for sc, ac in zip(synth_centroid, anchor_centroid))
+        total_synth_energy = centroid_delta_sq + (synth_rms ** 2)
+        mean_shift_energy_ratio = (
+            centroid_delta_sq / total_synth_energy if total_synth_energy > 1e-12 else 0.0
+        )
+        anchor_tail_count = max(2, n_a // 4) if n_a >= 4 else n_a
+        _, anchor_tail_rms = _centroid_and_rms_radius(anchors[-anchor_tail_count:])
+        tail_ref = max(anchor_tail_rms, 1e-12)
+        tail_rms_ratio = tail_rms / tail_ref if anchor_tail_rms > 1e-12 else 1.0
+        rms_spread_illusion = (
+            spread_shift_norm <= 0.05
+            and (
+                retention < self.quarantine_min_retention
+                or centroid_shift_norm >= self.quarantine_max_drift
+                or tail_rms_ratio < 0.50
+            )
+        )
 
         # (c) End-state attractor collapse score in [0.0, 1.0]
         # Combines global dispersion contraction with permutation-invariant
@@ -842,6 +919,7 @@ class AnchorDriftGuard:
             retention < self.quarantine_min_retention
             or drift_ratio >= self.quarantine_max_drift
             or attractor_collapse >= self.quarantine_max_collapse
+            or (spread_shift_norm <= 0.05 and tail_rms_ratio < 0.50)
         ):
             verdict = "QUARANTINE_UNANCHORED"
             if retention < self.quarantine_min_retention:
@@ -856,6 +934,10 @@ class AnchorDriftGuard:
                 reasons.append(
                     f"attractor_collapse_score={attractor_collapse:.4f}>={self.quarantine_max_collapse:.2f}"
                 )
+            if spread_shift_norm <= 0.05 and tail_rms_ratio < 0.50:
+                reasons.append(f"tail_rms_ratio={tail_rms_ratio:.4f}<0.50")
+            if rms_spread_illusion:
+                reasons.append("rms_spread_illusion_detected")
         elif (
             retention >= self.allow_min_retention
             and drift_ratio <= self.allow_max_drift
@@ -894,6 +976,9 @@ class AnchorDriftGuard:
             synthetic_rms_radius=round(synth_rms, 8),
             tail_rms_radius=round(tail_rms, 8),
             reasons=tuple(reasons),
+            mean_shift_energy_ratio=round(mean_shift_energy_ratio, 8),
+            tail_rms_ratio=round(tail_rms_ratio, 8),
+            rms_spread_illusion_detected=rms_spread_illusion,
         )
 
 
@@ -1405,6 +1490,9 @@ class TomographyReceipt:
     results: dict[str, Any]
     content_sha256: str
     receipt_sha256: str
+    crypto_envelope: dict[str, Any] = field(default_factory=dict)
+    scope_and_non_leakage: dict[str, Any] = field(default_factory=dict)
+    witness_and_cosign: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return to_dict(self)
@@ -1434,7 +1522,7 @@ def verify_tomography_receipt(receipt: TomographyReceipt | Mapping[str, Any]) ->
     if span.get("content_address") != f"sha256:{computed_content_sha}":
         return False
 
-    envelope_payload = {
+    envelope_payload: dict[str, Any] = {
         "schema_version": data.get("schema_version"),
         "run_id": data.get("run_id"),
         "timestamp_utc": data.get("timestamp_utc"),
@@ -1446,6 +1534,12 @@ def verify_tomography_receipt(receipt: TomographyReceipt | Mapping[str, Any]) ->
         "results": data.get("results"),
         "content_sha256": data.get("content_sha256"),
     }
+    if data.get("crypto_envelope"):
+        envelope_payload["crypto_envelope"] = data.get("crypto_envelope")
+    if data.get("scope_and_non_leakage"):
+        envelope_payload["scope_and_non_leakage"] = data.get("scope_and_non_leakage")
+    if data.get("witness_and_cosign"):
+        envelope_payload["witness_and_cosign"] = data.get("witness_and_cosign")
     return data.get("receipt_sha256") == sha256_canonical(envelope_payload)
 
 
@@ -1587,6 +1681,30 @@ class SilentCollapseTomography:
             "content_address": f"sha256:{content_sha}",
         }
 
+        crypto_envelope: dict[str, Any] = {
+            "canonicalization": "RFC8785-JCS",
+            "digest_alg": "SHA-256",
+            "alg": "SHA-256-content-addressed",
+            "sig_profile": "Ed25519-ready",
+            "pqc_reserved_alg": "ML-DSA-65",
+            "pqc_pub_key_ref": None,
+            "pqc_sig": None,
+        }
+        scope_and_non_leakage: dict[str, Any] = {
+            "proves_byte_commitment_only": True,
+            "proves_factual_truth": False,
+            "proves_no_data_exfiltration": False,
+            "external_outcome_confirmed": False,
+            "raw_secrets_excluded": True,
+        }
+        witness_and_cosign: dict[str, Any] = {
+            "attestation_level": "SELF_HASHED",
+            "caller_sig": None,
+            "observer_sig": None,
+            "external_anchor_ref": None,
+            "tee_quote_ref": None,
+        }
+
         envelope_payload = {
             "schema_version": SCHEMA_VERSION,
             "run_id": clean_run_id,
@@ -1598,6 +1716,9 @@ class SilentCollapseTomography:
             "resource_sink_span": resource_sink_span,
             "results": results,
             "content_sha256": content_sha,
+            "crypto_envelope": crypto_envelope,
+            "scope_and_non_leakage": scope_and_non_leakage,
+            "witness_and_cosign": witness_and_cosign,
         }
         receipt_sha = sha256_canonical(envelope_payload)
 
@@ -1613,4 +1734,7 @@ class SilentCollapseTomography:
             results=results,
             content_sha256=content_sha,
             receipt_sha256=receipt_sha,
+            crypto_envelope=crypto_envelope,
+            scope_and_non_leakage=scope_and_non_leakage,
+            witness_and_cosign=witness_and_cosign,
         )

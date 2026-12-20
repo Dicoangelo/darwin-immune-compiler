@@ -579,3 +579,68 @@ def test_silent_collapse_benchmark_cli_reproducible_and_clean() -> None:
         assert report["receipts"]["healthy_control"]["overall_verdict"] == "ALLOW"
         assert report["receipts"]["silent_collapse"]["overall_verdict"] == "HALT"
         assert "MAST-4" in report["receipts"]["silent_collapse"]["mast_codes"]
+
+
+def test_round2_rms_spread_illusion_effective_dim_and_crypto_agile_envelope() -> None:
+    from darwin_immune import (
+        canonicalize_jcs,
+        effective_dimension_from_constraints,
+        effective_dimension_from_svd,
+    )
+
+    # 1. RMS Spread Illusion: exact centered global RMS match (spread_shift_norm == 0)
+    #    while translating the centroid and crushing the tail quartile to 0.
+    anchors = [
+        [float(x), float(y), 0.0]
+        for x in (-2.0, 0.0, 2.0)
+        for y in (-2.0, 0.0, 2.0)
+    ]
+    anchor_rms_sq = sum(x * x + y * y for x, y, _ in anchors) / len(anchors)
+    kept = [list(a) for a in anchors[:-3]]
+    kmx = sum(p[0] for p in kept) / len(kept)
+    kmy = sum(p[1] for p in kept) / len(kept)
+    centered_kept = [[p[0] - kmx, p[1] - kmy, 0.0] for p in kept]
+    kept_rms_sq = sum(x * x + y * y for x, y, _ in centered_kept) / len(anchors)
+    scale = math.sqrt(anchor_rms_sq / kept_rms_sq)
+    translated_crushed_tail = [
+        [p[0] * scale + 6.0, p[1] * scale, 0.0] for p in centered_kept
+    ] + [[6.0, 0.0, 0.0] for _ in range(3)]
+    rep = AnchorDriftGuard().evaluate(anchors, translated_crushed_tail)
+    assert rep.verdict == "QUARANTINE_UNANCHORED"
+    assert rep.spread_shift_norm <= 0.05
+    assert rep.rms_spread_illusion_detected is True
+    assert rep.out_of_anchor_drift_ratio >= rep.centroid_shift_norm
+    assert rep.mean_shift_energy_ratio > 0.50
+    assert rep.tail_rms_ratio < 0.50
+    assert "rms_spread_illusion_detected" in rep.reasons
+    assert "tail_rms_ratio=" in " ".join(rep.reasons)
+
+    # 2. Unified EffectiveDimensionReport keeps distinct estimator tags
+    svd_rep = SVDCollapseSensor().evaluate([[1.0, 0.0], [0.0, 1.0]])
+    eff_svd = effective_dimension_from_svd(svd_rep)
+    assert eff_svd.estimator == "roy_vetterli_erank"
+    assert eff_svd.nominal_dim == 2
+
+    cr_rep = ConstraintRankAuditor().evaluate([[1, 1], [0, 0]], test_names=["a", "a_dup"])
+    eff_cr = effective_dimension_from_constraints(cr_rep)
+    assert eff_cr.estimator == "boolean_column_rank"
+    assert eff_cr.nominal_dim == 2
+    assert eff_cr.eff_dim == 1.0
+    assert eff_cr.redundancy_ratio == 0.5
+
+    # 3. Crypto-agile + Attack 2/3 envelope fields & tamper check
+    receipt = SilentCollapseTomography().evaluate(
+        run_id="r2-envelope",
+        representations=[[1.0, 0.0], [0.0, 1.0]],
+    )
+    assert canonicalize_jcs({"b": 1, "a": 2}) == '{"a":2,"b":1}'
+    assert receipt.crypto_envelope["pqc_reserved_alg"] == "ML-DSA-65"
+    assert receipt.crypto_envelope["pqc_sig"] is None
+    assert receipt.scope_and_non_leakage["proves_byte_commitment_only"] is True
+    assert receipt.scope_and_non_leakage["proves_no_data_exfiltration"] is False
+    assert receipt.witness_and_cosign["attestation_level"] == "SELF_HASHED"
+    assert verify_tomography_receipt(receipt) is True
+
+    tampered_scope = copy.deepcopy(receipt.to_dict())
+    tampered_scope["scope_and_non_leakage"]["proves_no_data_exfiltration"] = True
+    assert verify_tomography_receipt(tampered_scope) is False

@@ -1,4 +1,8 @@
-# darwin-immune-compiler
+# darwin-immune-compiler (Metaventions BoundaryCore)
+
+> **Public Product Name & Disambiguation:** Publicly branded as **Metaventions BoundaryCore** (extrinsic state-boundary governance). The repository URL (`darwin-immune-compiler`) and Python import path (`darwin_immune`) stay intact for link compatibility. This project is independent of `ZJU-LLM-Safety/DARWIN`, `DarwinAI`, `PureDarwin`, `DarwinOps`, `logannye/biocompiler`, and `imbue-ai/darwinian_evolver`.
+>
+> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.3.0`** (`__version__ = "0.3.0"`).
 
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
@@ -185,9 +189,11 @@ PYTHONPATH=src python3 examples/polytope_oracle_live.py --offline --capital 1000
 
 ---
 
-## Darwin-Immune v3.0: Silent Collapse Tomography
+## BoundaryCore Tomography Spec v3.0 (Package v0.3.0): Silent Collapse Tomography
 
-`src/darwin_immune/v3_tomography.py` (pure Python stdlib, zero external runtime dependencies, zero `numpy`/`scipy`) adds five orthogonal boundary sensors grounded in December 16-18, 2026 frontier proofs, unified under `SilentCollapseTomography` with tamper-evident SHA-256 content-addressed decision-plane receipts (`loghub-3.0/resource_sink_span`, `arXiv:2612.27806`):
+`src/darwin_immune/v3_tomography.py` (pure Python stdlib, zero external runtime dependencies, zero `numpy`/`scipy`) adds five orthogonal boundary sensors grounded in December 16-18, 2026 frontier proofs, unified under `SilentCollapseTomography` with tamper-evident SHA-256 content-addressed decision-plane receipts (`loghub-3.0/resource_sink_span`, `arXiv:2612.27806`), crypto-agile envelope metadata (`alg`, `pqc_reserved_alg: "ML-DSA-65"`, `pqc_sig: null`), and explicit `scope_and_non_leakage` + `witness_and_cosign` fields (`proves_byte_commitment_only: true`, `proves_no_data_exfiltration: false`).
+
+Unified rank reporting (`EffectiveDimensionReport`) exposes `nominal_dim`, `eff_dim`, `redundancy_ratio`, and `blind_metric_delta` via `effective_dimension_from_svd` (`roy_vetterli_erank`) and `effective_dimension_from_constraints` (`boolean_column_rank`) without conflating continuous and discrete estimators. `AnchorDriftGuard` also detects the **RMS Spread Illusion** (flat global spread masking centroid shift or tail-quartile collapse) via `mean_shift_energy_ratio`, `tail_rms_ratio`, and `rms_spread_illusion_detected` so `spread_shift_norm` can never dilute `centroid_shift_norm`.
 
 1. **`SVDCollapseSensor`** (`arXiv:2612.29065`, `arXiv:2612.28819`): Pure-stdlib cyclic Jacobi eigensolver on the smaller Gram matrix (`X^T X` or `X X^T`) computing singular values, Shannon spectral effective rank `exp(-sum(p_i * log(p_i)))`, principal-direction energy concentration, and orthogonal-subspace variance ratio. Flags `DEGRADED_SUBSPACE` or `QUARANTINE_COLLAPSE` even when scalar loss is flat or improving.
 2. **`ConstraintRankAuditor`** (`arXiv:2612.29096`): Groups test columns by exact binary pass/fail signature across candidates, separates trivial constant tests and duplicates, computes `effective_constraint_rank` and `redundancy_ratio`, flags `QUARANTINE_BLOAT` at `>= 0.50`, and returns a greedy max-diversity minimal subset covering 100% of distinct constraints.
