@@ -339,7 +339,7 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_version_and_rfc8032_ed25519_jcs_vectors() -> None:
-    assert __version__ == "0.4.1"
+    assert __version__ == "0.5.0"
     assert "v3.0" in __spec_version__
 
     # RFC 8032 Section 7.1 TEST 1 (empty message)

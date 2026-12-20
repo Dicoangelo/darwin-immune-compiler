@@ -2,7 +2,7 @@
 
 > **Public Product Name & Disambiguation:** Publicly branded as **Metaventions BoundaryCore** (extrinsic state-boundary governance). The repository URL (`darwin-immune-compiler`) and Python import path (`darwin_immune`) stay intact for link compatibility. This project is independent of `ZJU-LLM-Safety/DARWIN`, `DarwinAI`, `PureDarwin`, `DarwinOps`, `logannye/biocompiler`, and `imbue-ai/darwinian_evolver`.
 >
-> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.4.1`** (`__version__ = "0.4.1"`), adding `mlock.vault_proof.v0.1` lossless virtual-memory compaction proof verification, domain-agnostic universal action policy checks across all 8 URI schemes, and the `boundarycore` CLI alias while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
+> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.5.0`** (`__version__ = "0.5.0"`), adding the **Cross-Family Spectral Contagion Radar** (`spectral_radar.py`, `boundarycore.spectral_radar.v0.1` Ed25519-signed receipts, Marchenko-Pastur bulk-edge excursion, Unified Rank-per-Dollar pruning, and the deterministic 2-track benchmark + 100 null controls) on top of `v0.4.1` `mlock.vault_proof.v0.1` verification and universal action policy checks, while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
 
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
@@ -49,10 +49,11 @@ flowchart LR
 | `v2_bicameral.py` | Darwin-Immune v2 (DARWIN-THYMUS) Negative-Space Bicameral Engine | `PlasticityStabilityFirewall`, `VerifierAuditGate`, `PreMortemAntibodyLedger`, `BeliefToTradeGraphGate`, `BicameralImmuneEngine` |
 | `v3_tomography.py` | Darwin-Immune v3.0 Silent Collapse Tomography boundary sensors + SHA-256 receipts | `SVDCollapseSensor`, `ConstraintRankAuditor`, `AnchorDriftGuard`, `CompactionLivelockGuard`, `MissionFileGate`, `SilentCollapseTomography` |
 | `mlock_bridge.py` | BoundaryCore v0.4.1 zero-dep `mlock-lease`, lossless vault proof, and universal policy verifier (RFC 8785 JCS + SHA-256 Merkle + RFC 8032 Ed25519) | `verify_mlock_artifact`, `verify_merkle_proof`, `verify_universal_action_policy`, `correlate_tomography_and_mlock`, `BoundaryCoreGateDecision`, `verify_gate_decision` |
+| `spectral_radar.py` | BoundaryCore v0.5.0 Cross-Family Spectral Contagion Radar (subspace principal angles `C_spec`, Marchenko-Pastur bulk edge, Joint RMS Spread Illusion, Unified Rank-per-Dollar, Ed25519-signed receipts) | `SpectralContagionRadar`, `compute_subspace_alignment`, `marchenko_pastur_bulk_edge`, `UnifiedRankPerDollarReport`, `run_spectral_contagion_benchmark`, `verify_spectral_radar_receipt` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
-| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock` |
+| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar` |
 
 ---
 
@@ -243,6 +244,38 @@ boundarycore verify-mlock path/to/demo_bundle.json --tomography path/to/tomograp
 
 # Legacy CLI alias remains fully supported
 darwin-immune verify-mlock path/to/demo_bundle.json
+```
+
+---
+
+## BoundaryCore v0.5.0: Cross-Family Spectral Contagion Radar
+
+`src/darwin_immune/spectral_radar.py` (pure Python 3.10+ stdlib only, zero external dependencies, zero `numpy`/`scipy`) unifies AI multi-model fleet governance and quantitative multi-factor crowding detection under a single pure-stdlib spectral engine built on `v3_tomography.py` (`jacobi_eigen_symmetric`, `SVDCollapseSensor`, `EffectiveDimensionReport`, `AnchorDriftGuard`) and `mlock_bridge.py` (RFC 8785 JCS + RFC 8032 Ed25519 + `pqc_reserved_alg: "ML-DSA-65"`).
+
+- **Subspace Principal Angles (`compute_subspace_alignment`):** Computes thin orthonormal top-`k` singular subspaces `Q_a`, `Q_b` (positive singular directions only, preventing nullspace spurious overlap) and singular values of `Q_a^T Q_b`, returning `max_cos`, `mean_cos_sq` (`C_spec` in `[0, 1]`), and principal angles in degrees.
+- **Marchenko-Pastur Bulk Edge (`marchenko_pastur_bulk_edge`):** Exact upper/lower random-matrix bulk edges `lambda_plus = sigma_sq * (1 + sqrt(n_features / n_samples))^2` and spike excursion ratio `lambda_1 / lambda_plus`.
+- **Cross-Family Contagion & Joint RMS Spread Illusion (`SpectralContagionRadar`):** Evaluates `K >= 2` families for per-family/pooled Roy-Vetterli `eRank`, pairwise `C_spec` contagion matrix, `AnchorDriftGuard` + eigenvalue-concentration RMS Spread Illusion checks, and deterministic verdicts (`HEALTHY`, `WATCH`, `CONTAGION_WARNING`, `RANK1_COLLAPSE`).
+- **Unified Rank-per-Dollar (`UnifiedRankPerDollarReport`):** Tracks sequential marginal `delta_erank / marginal_usd_cost` and flags redundant families adding `< 0.15` independent dimensions with estimated USD spend saved.
+- **Signed Receipt (`boundarycore.spectral_radar.v0.1`):** Ed25519-signed JCS receipt with `scope_and_non_leakage: {"proves_byte_commitment_only": true, "empirical_scope": "deterministic_local_benchmark"}` and fail-closed `verify_spectral_radar_receipt()`.
+
+### Verified Deterministic 2-Track Benchmark (`seed=42`, `out/spectral_contagion_report.json`)
+
+- **Track 1 (Multi-Model AI Fleet, 4 families x 60 turns x 12 dims):**
+  - Healthy diverse fleet (`HEALTHY`): pooled `eRank = 11.9102 / 12`, mean `C_spec = 0.0043`, MP ratio `0.9415`.
+  - Hidden distillation/echo contagion (`RANK1_COLLAPSE`): pooled `eRank = 5.7026 / 12` (**`-52.12%` collapse**), mean `C_spec = 0.9255` (`max = 0.9661`), MP ratio `7.1296`, while scalar RMS spread shifted only **`0.3608%`** (`rms_spread_illusion_detected = true`, `anchor = true`, `spectral = true`).
+  - **Unified Rank-per-Dollar Pruning:** Flagged redundant distilled wrapper `family_delta_wrapper` (`marginal_erank = -0.0919 < 0.15`), **`$6,000.00` (`17.14%`)** estimated monthly spend saved out of `$35,000.00`.
+  - **Statistical Validation:** **`0/100` false alarms** on clean diverse null controls (Wilson 95% CI `[0.0, 0.0369935]`, upper `<= 0.037`) vs **`25/25` detections** on injected contagion trials (`23 RANK1_COLLAPSE`, `2 CONTAGION_WARNING`, `25/25` RMS Spread Illusion flags, exact two-sided Fisher **`p = 7.689e-27`**).
+- **Track 2 (Financial Multi-Factor Crowding, 5 factors x 120 rolling windows, `W=24`, `lambda_plus = 2.1212`):**
+  - Pre-drawdown quiet crowding buildup (`window 82`, `portfolio_vol = 0.003611` below `2-sigma` threshold `0.004958`): `lambda_1 = 3.9975` (`mp_bulk_ratio = 1.8845`), mean `C_spec = 0.4614`, top eigenvalue `79.95%` of total variance (vs `36.21%` at diversified `window 20`).
+  - Early-warning lead times: `mp_bulk` alert fires at `window 58` (**`+4` bars** before strict 2-bar `vol_2sigma` alert at `window 62`, **`+29` bars** before sustained 5-bar drawdown onset at `window 87`); `C_spec` alert fires at `window 39` (**`+23` bars** before `window 62`, **`+48` bars** before `window 87`).
+- **Signed Artifact Digests:** `content_sha256 = 1724e0b8214632076ee54fcc1d869111b6a521e8d94ac0978889c6536f25a618`, `file_sha256 = ead7463e4f9de8b495dd5b4f334f1d7a1ecbbe639c86887c1bf6329e4ce8bbfd`.
+
+```bash
+# Run deterministic 2-track benchmark + 100 null controls and emit Ed25519-signed receipt
+boundarycore spectral-radar --benchmark --seed 42 --out out/spectral_contagion_report.json
+
+# Verify signed receipt offline (exit 0 valid, exit 1 tampered/invalid)
+boundarycore spectral-radar --verify out/spectral_contagion_report.json
 ```
 
 ---

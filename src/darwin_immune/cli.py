@@ -4,11 +4,13 @@ Commands:
   darwin-immune demo <harness|quant> [--generations 25] [--population 24] [--seed 42] [--out-dir P] [--open] [--json]
   darwin-immune red-team [--domain harness|quant|all] [--seed 42] [--json]
   boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--vault-proof VAULT_JSON] [--strict-gate]
+  boundarycore spectral-radar [--benchmark --seed 42 --out PATH | --verify PATH [--pubkey B64]]
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -22,6 +24,7 @@ from .core import DomainAdapter, evolve_domain
 from .immune import sanitize_text, to_dict
 from .mlock_bridge import correlate_tomography_and_mlock, verify_mlock_artifact
 from .observatory import render_observatory
+from .spectral_radar import run_spectral_contagion_benchmark, verify_spectral_radar_receipt
 
 
 def _make_adapter(domain: str, *, seed: int = 42) -> DomainAdapter:
@@ -221,6 +224,43 @@ def _cmd_verify_mlock(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_spectral_radar(args: argparse.Namespace) -> int:
+    if args.verify is not None:
+        result = verify_spectral_radar_receipt(args.verify, pinned_pub_b64=args.pubkey)
+        _emit_json(result)
+        return 0 if result["valid"] else 1
+
+    out_path = Path(args.out)
+    receipt = run_spectral_contagion_benchmark(seed=args.seed, out_path=out_path)
+    file_sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    verdict = verify_spectral_radar_receipt(out_path, pinned_pub_b64=args.pubkey)
+    track1 = receipt["track1_ai_fleet"]
+    track2 = receipt["track2_factor_crowding"]
+    _emit_json(
+        {
+            "schema_version": receipt["schema_version"],
+            "out_path": str(out_path),
+            "content_sha256": receipt["content_sha256"],
+            "file_sha256": file_sha,
+            "verified": bool(verdict["valid"]),
+            "seed": args.seed,
+            "track1_summary": track1["comparison"],
+            "track1_validation": track1["statistical_validation"],
+            "track2_lead_time": {
+                "mp_bulk_first_alert_window": track2["lead_time_summary"]["mp_bulk_first_alert_window"],
+                "cspec_first_alert_window": track2["lead_time_summary"]["cspec_first_alert_window"],
+                "vol_2sigma_first_alert_window": track2["lead_time_summary"]["vol_2sigma_first_alert_window"],
+                "vol_2sigma_sustained_drawdown_window": track2["lead_time_summary"]["vol_2sigma_sustained_drawdown_window"],
+                "mp_lead_time_bars": track2["lead_time_summary"]["mp_lead_time_bars"],
+                "cspec_lead_time_bars": track2["lead_time_summary"]["cspec_lead_time_bars"],
+                "mp_lead_time_to_drawdown_bars": track2["lead_time_summary"]["mp_lead_time_to_drawdown_bars"],
+                "cspec_lead_time_to_drawdown_bars": track2["lead_time_summary"]["cspec_lead_time_to_drawdown_bars"],
+            },
+        }
+    )
+    return 0 if verdict["valid"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="darwin-immune",
@@ -294,6 +334,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit 1 on QUARANTINE/HALT_AND_SEAL recommendations (or WARN when correlating).",
     )
     p_mlock.set_defaults(func=_cmd_verify_mlock)
+
+    p_radar = sub.add_parser(
+        "spectral-radar",
+        help="Run the 2-track Cross-Family Spectral Contagion Radar benchmark or verify a signed receipt.",
+    )
+    radar_mode = p_radar.add_mutually_exclusive_group(required=True)
+    radar_mode.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Run the deterministic 2-track benchmark + 100 null controls and write a signed JSON receipt.",
+    )
+    radar_mode.add_argument(
+        "--verify",
+        default=None,
+        help="Verify a boundarycore.spectral_radar.v0.1 signed receipt JSON offline (exit 0 valid, 1 invalid).",
+    )
+    p_radar.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed for --benchmark (default: 42).")
+    p_radar.add_argument(
+        "--out",
+        default="out/spectral_contagion_report.json",
+        help="Output path for --benchmark (default: out/spectral_contagion_report.json).",
+    )
+    p_radar.add_argument(
+        "--pubkey",
+        default=None,
+        help="Optional pinned base64 Ed25519 public key overriding receipt metadata.",
+    )
+    p_radar.set_defaults(func=_cmd_spectral_radar)
 
     return parser
 
