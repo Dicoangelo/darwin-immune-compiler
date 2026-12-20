@@ -6,6 +6,7 @@ Commands:
   boundarycore verify-mlock <path> [--pubkey B64] [--tomography RECEIPT_JSON] [--vault-proof VAULT_JSON] [--strict-gate]
   boundarycore spectral-radar [--benchmark --seed 42 --out PATH | --verify PATH [--pubkey B64]]
   boundarycore rn-kernel [--benchmark --seed 42 --out PATH | --audit INPUT_JSON [--out PATH] | --verify PATH [--pubkey B64]] [--json]
+  boundarycore ascent [--benchmark --seed 42 --out PATH | --panel PATH [--cost-bps 10] [--out PATH] | --verify PATH [--pubkey B64]] [--json]
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from typing import Sequence
 
 from .adapters.agent_harness import AgentHarnessAdapter
 from .adapters.quant_factors import QuantFactorAdapter
+from .ascent import run_ascent_benchmark, run_ascent_on_panel, verify_ascent_receipt
 from .core import DomainAdapter, evolve_domain
 from .immune import sanitize_text, to_dict
 from .mlock_bridge import correlate_tomography_and_mlock, verify_mlock_artifact
@@ -394,6 +396,82 @@ def _cmd_rn_kernel(args: argparse.Namespace) -> int:
     return 0 if verdict["valid"] else 1
 
 
+def _cmd_ascent(args: argparse.Namespace) -> int:
+    if args.verify is not None:
+        result = verify_ascent_receipt(args.verify, pubkey_b64=args.pubkey)
+        _emit_json(result)
+        return 0 if result["valid"] else 1
+
+    if args.panel is not None:
+        out_path = Path(args.out) if args.out is not None else None
+        receipt = run_ascent_on_panel(
+            args.panel,
+            seed=args.seed,
+            cost_bps=args.cost_bps if args.cost_bps is not None else 10.0,
+            alpha=args.alpha,
+            max_weight=args.max_weight,
+            out_path=out_path,
+        )
+        verdict = (
+            verify_ascent_receipt(out_path, pubkey_b64=args.pubkey)
+            if out_path is not None
+            else verify_ascent_receipt(receipt, pubkey_b64=args.pubkey)
+        )
+        if args.json:
+            _emit_json(receipt)
+            return 0 if verdict["valid"] else 1
+        _emit_json(
+            {
+                "schema_version": receipt["schema_version"],
+                "out_path": str(out_path) if out_path is not None else None,
+                "content_sha256": receipt["content_sha256"],
+                "file_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest() if out_path is not None else None,
+                "public_key_fingerprint": verdict["public_key_fingerprint"],
+                "verified": bool(verdict["valid"]),
+                "empirical_scope": receipt["scope_and_non_leakage"]["empirical_scope"],
+                "panel_summary": receipt["panel_summary"],
+                "metrics": receipt["metrics"],
+            }
+        )
+        return 0 if verdict["valid"] else 1
+
+    out_path = Path(args.out) if args.out is not None else Path("out/ascent_report.json")
+    receipt = run_ascent_benchmark(
+        seed=args.seed,
+        cost_bps=args.cost_bps if args.cost_bps is not None else 5.0,
+        alpha=args.alpha,
+        max_weight=args.max_weight,
+        out_path=out_path,
+    )
+    file_sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    verdict = verify_ascent_receipt(out_path, pubkey_b64=args.pubkey)
+    if args.json:
+        _emit_json(receipt)
+        return 0 if verdict["valid"] else 1
+    comp = receipt["comparison"]
+    _emit_json(
+        {
+            "schema_version": receipt["schema_version"],
+            "out_path": str(out_path),
+            "bytes": out_path.stat().st_size,
+            "content_sha256": receipt["content_sha256"],
+            "file_sha256": file_sha,
+            "public_key_fingerprint": verdict["public_key_fingerprint"],
+            "verified": bool(verdict["valid"]),
+            "seed": args.seed,
+            "static_consensus_baseline": comp["static_consensus_baseline"],
+            "rn_kernel_defense_only": comp["rn_kernel_defense_only"],
+            "darwin_ascent_offense": comp["darwin_ascent_offense"],
+            "deltas_offense_vs_consensus": comp["deltas_offense_vs_consensus"],
+            "deltas_offense_vs_defense": comp["deltas_offense_vs_defense"],
+            "map_elites_coverage": receipt["map_elites"]["coverage"],
+            "map_elites_erank": receipt["map_elites"]["pooled_erank"],
+            "null_martingale_check": receipt["null_martingale_check"],
+        }
+    )
+    return 0 if verdict["valid"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="darwin-immune",
@@ -529,6 +607,48 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_rn.add_argument("--json", action="store_true", help="Emit full JSON receipt/report output.")
     p_rn.set_defaults(func=_cmd_rn_kernel)
+
+    p_asc = sub.add_parser(
+        "ascent",
+        help="Run the DARWIN-ASCENT v0.7.0 offensive S-curve benchmark, walk-forward panel evaluation, or verify a signed receipt.",
+    )
+    asc_mode = p_asc.add_mutually_exclusive_group(required=True)
+    asc_mode.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Run the deterministic 3-regime nonstationary S-curve benchmark and write a signed receipt.",
+    )
+    asc_mode.add_argument(
+        "--panel",
+        default=None,
+        help="Path to external panel JSON with {events: [{date, ticker, features, fwd_ret_5d, fwd_ret_20d, bench_ret_5d, bench_ret_20d}]}.",
+    )
+    asc_mode.add_argument(
+        "--verify",
+        default=None,
+        help="Verify a darwin_ascent.report.v0.1 signed receipt JSON offline (exit 0 valid, 1 invalid).",
+    )
+    p_asc.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    p_asc.add_argument(
+        "--cost-bps",
+        type=float,
+        default=None,
+        help="Round-trip transaction cost in bps (defaults: 5.0 for --benchmark, 10.0 for --panel).",
+    )
+    p_asc.add_argument("--alpha", type=float, default=0.05, help="Ramdas e-process significance level (default: 0.05).")
+    p_asc.add_argument("--max-weight", type=float, default=0.35, help="Per-cell weight cap in allocator (default: 0.35).")
+    p_asc.add_argument(
+        "--out",
+        default=None,
+        help="Output path for signed receipt JSON (defaults to out/ascent_report.json for --benchmark).",
+    )
+    p_asc.add_argument(
+        "--pubkey",
+        default=None,
+        help="Optional pinned base64 Ed25519 public key overriding receipt metadata.",
+    )
+    p_asc.add_argument("--json", action="store_true", help="Emit full JSON receipt output.")
+    p_asc.set_defaults(func=_cmd_ascent)
 
     return parser
 

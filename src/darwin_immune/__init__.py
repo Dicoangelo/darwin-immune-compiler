@@ -1,7 +1,23 @@
-"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, Spectral Contagion Radar v0.5.0, and Range-Nullspace Kernel v0.6.0."""
+"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, Spectral Contagion Radar v0.5.0, Range-Nullspace Kernel v0.6.0, and DARWIN-ASCENT v0.7.0."""
 
 from __future__ import annotations
 
+from .ascent import (
+    ASCENT_BENCHMARK_SCOPE,
+    ASCENT_GATE_VERDICTS,
+    ASCENT_PANEL_SCOPE,
+    ASCENT_SCHEMA_VERSION,
+    ArchiveElite,
+    BayesianExpansionSelector,
+    OrthogonalMapElitesArchive,
+    RoVeRSIRollingGate,
+    UniversalDynamicPortfolioAllocator,
+    build_ascent_receipt,
+    deflated_sharpe_ratio,
+    run_ascent_benchmark,
+    run_ascent_on_panel,
+    verify_ascent_receipt,
+)
 from .core import (
     CandidateGenome,
     DomainAdapter,
@@ -150,14 +166,20 @@ from .v3_tomography import (
     verify_tomography_receipt,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __spec_version__ = "BoundaryCore Tomography Spec v3.0"
 
 __all__ = [
+    "ASCENT_BENCHMARK_SCOPE",
+    "ASCENT_GATE_VERDICTS",
+    "ASCENT_PANEL_SCOPE",
+    "ASCENT_SCHEMA_VERSION",
     "AUDIT_REPORT_SCHEMA_VERSION",
     "AnchorDriftGuard",
     "AnchorDriftReport",
+    "ArchiveElite",
     "BRIDGE_SCHEMA_VERSION",
+    "BayesianExpansionSelector",
     "BeliefGraphReport",
     "BeliefToTradeGraphGate",
     "BicameralImmuneEngine",
@@ -196,6 +218,7 @@ __all__ = [
     "MissionFileGate",
     "MissionGateReport",
     "ObjectiveSpec",
+    "OrthogonalMapElitesArchive",
     "PAIRED_RECEIPT_SCHEMA_VERSION",
     "PQC_RESERVED_ALG",
     "PlasticityStabilityFirewall",
@@ -209,6 +232,7 @@ __all__ = [
     "RangeNullspaceKernel",
     "RedTeamAttack",
     "RedTeamReport",
+    "RoVeRSIRollingGate",
     "SIGTHRASH_ALERT_SCHEMA_VERSION",
     "SPECTRAL_RADAR_EMPIRICAL_SCOPE",
     "SPECTRAL_RADAR_SCHEMA_VERSION",
@@ -225,6 +249,7 @@ __all__ = [
     "UNIVERSAL_ACTION_SCHEMES",
     "UNIVERSAL_POLICY_RESULT_SCHEMA_VERSION",
     "UnifiedRankPerDollarReport",
+    "UniversalDynamicPortfolioAllocator",
     "VALID_GATE_VERDICTS",
     "VAULT_PROOF_SCHEMA_VERSION",
     "VERIFY_RESULT_SCHEMA_VERSION",
@@ -236,6 +261,7 @@ __all__ = [
     "assign_crowding_distance",
     "audit_colosseum_notes",
     "benjamini_hochberg_fdr",
+    "build_ascent_receipt",
     "build_ed25519_envelope",
     "build_rn_kernel_receipt",
     "build_spectral_radar_receipt",
@@ -249,6 +275,7 @@ __all__ = [
     "cosine_similarity",
     "dead_salmon_null_gate",
     "decompose_range_nullspace",
+    "deflated_sharpe_ratio",
     "ed25519_public_from_seed",
     "ed25519_sign",
     "ed25519_verify",
@@ -268,6 +295,8 @@ __all__ = [
     "marchenko_pastur_bulk_edge",
     "merkle_root",
     "pearson_correlation",
+    "run_ascent_benchmark",
+    "run_ascent_on_panel",
     "run_rn_kernel_benchmark",
     "run_spectral_contagion_benchmark",
     "sanitize_text",
@@ -280,6 +309,7 @@ __all__ = [
     "singular_values_stdlib",
     "to_dict",
     "utc_now_iso",
+    "verify_ascent_receipt",
     "verify_ed25519_envelope",
     "verify_gate_decision",
     "verify_merkle_proof",

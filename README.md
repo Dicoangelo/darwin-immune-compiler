@@ -2,7 +2,7 @@
 
 > **Public Product Name & Disambiguation:** Publicly branded as **Metaventions BoundaryCore** (extrinsic state-boundary governance). The repository URL (`darwin-immune-compiler`) and Python import path (`darwin_immune`) stay intact for link compatibility. This project is independent of `ZJU-LLM-Safety/DARWIN`, `DarwinAI`, `PureDarwin`, `DarwinOps`, `logannye/biocompiler`, and `imbue-ai/darwinian_evolver`.
 >
-> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.6.0`** (`__version__ = "0.6.0"`), adding the **Range-Nullspace Proof-Carrying Kernel** (`rn_kernel.py`, `rn_kernel.report.v0.1` Ed25519-signed receipts, orthogonal `P_meas` / `P_null` state decomposition, hideability scores, `psd_w2` prior-sensitivity shift, anti-prior-healing anomaly anchor, D-optimal next-sensor planning, and deterministic 3-scenario benchmark + 50-null / 25-hallucination calibration) on top of `v0.5.0` Cross-Family Spectral Contagion Radar and `v0.4.1` `mlock.vault_proof.v0.1` verification, while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
+> **Spec vs Package Versioning:** `BoundaryCore Tomography Spec v3.0` is implemented by Python package version **`0.7.0`** (`__version__ = "0.7.0"`), adding **DARWIN-ASCENT Offensive S-Curve Evolution** (`ascent.py`, `darwin_ascent.report.v0.1` Ed25519-signed receipts, `OrthogonalMapElitesArchive`, `BayesianExpansionSelector` RBF GP + IDS, `RoVeRSIRollingGate` zero-lookahead + Ramdas plug-in Kelly e-process, `UniversalDynamicPortfolioAllocator` Dirichlet Hedge + Fixed-Share + thin 5% `RN-Kernel` floor, and `run_ascent_on_panel` walk-forward evaluation with DSR) on top of `v0.6.0` Range-Nullspace Proof-Carrying Kernel, `v0.5.0` Cross-Family Spectral Contagion Radar, and `v0.4.1` `mlock.vault_proof.v0.1` verification, while preserving `darwin-immune-compiler`, `darwin_immune`, and `darwin-immune` backwards compatibility.
 
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
@@ -51,10 +51,11 @@ flowchart LR
 | `mlock_bridge.py` | BoundaryCore v0.4.1 zero-dep `mlock-lease`, lossless vault proof, and universal policy verifier (RFC 8785 JCS + SHA-256 Merkle + RFC 8032 Ed25519) | `verify_mlock_artifact`, `verify_merkle_proof`, `verify_universal_action_policy`, `correlate_tomography_and_mlock`, `BoundaryCoreGateDecision`, `verify_gate_decision` |
 | `spectral_radar.py` | BoundaryCore v0.5.0 Cross-Family Spectral Contagion Radar (subspace principal angles `C_spec`, Marchenko-Pastur bulk edge, Joint RMS Spread Illusion, Unified Rank-per-Dollar, Ed25519-signed receipts) | `SpectralContagionRadar`, `compute_subspace_alignment`, `marchenko_pastur_bulk_edge`, `UnifiedRankPerDollarReport`, `run_spectral_contagion_benchmark`, `verify_spectral_radar_receipt` |
 | `rn_kernel.py` | BoundaryCore v0.6.0 Range-Nullspace Proof-Carrying Kernel (`rn_kernel.report.v0.1` signed receipts, `P_meas`/`P_null` projectors, hideability `rho(v)`, `psd_w2` prior shift, anti-prior-healing anomaly anchor, D-optimal next-sensor planner) | `RangeNullspaceKernel`, `decompose_range_nullspace`, `compute_pseudoinverse`, `build_rn_kernel_receipt`, `run_rn_kernel_benchmark`, `verify_rn_kernel_receipt` |
+| `ascent.py` | BoundaryCore v0.7.0 DARWIN-ASCENT Offensive S-Curve Evolution Engine (`darwin_ascent.report.v0.1` signed receipts, MAP-Elites orthogonality archive, GP+IDS selector, RoVeRSI zero-lookahead Ramdas e-process, Dirichlet Hedge + Fixed-Share allocator with thin 5% RN-Kernel floor, DSR, walk-forward panel mode) | `OrthogonalMapElitesArchive`, `BayesianExpansionSelector`, `RoVeRSIRollingGate`, `UniversalDynamicPortfolioAllocator`, `deflated_sharpe_ratio`, `run_ascent_benchmark`, `run_ascent_on_panel`, `verify_ascent_receipt` |
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
-| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar`, `rn-kernel` |
+| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar`, `rn-kernel`, `ascent` |
 
 ---
 
@@ -307,6 +308,43 @@ boundarycore rn-kernel --audit path/to/input.json --out path/to/receipt.json
 
 # Verify signed receipt offline (exit 0 valid, exit 1 tampered/invalid)
 boundarycore rn-kernel --verify out/rn_kernel_report.json
+```
+
+---
+
+## BoundaryCore v0.7.0: DARWIN-ASCENT Offensive S-Curve Evolution
+
+`src/darwin_immune/ascent.py` (pure Python 3.10+ stdlib only, zero external dependencies) shifts from defensive floor protection to offensive S-curve compounding while reusing `jacobi_eigen_symmetric` / `effective_dimension_from_svd` from `v3_tomography.py`, `RangeNullspaceKernel` from `rn_kernel.py`, and Ed25519 + RFC 8785 JCS + `ML-DSA-65` envelopes from `mlock_bridge.py`.
+
+- **`OrthogonalMapElitesArchive`:** `(orthogonality_bin, horizon_bin)` quality-diversity grid preventing rank-1 clone collapse, with distinct-lineage niche migration and pooled Roy-Vetterli `eRank`.
+- **`BayesianExpansionSelector`:** Pure-stdlib RBF-kernel Gaussian Process choosing the next lineage/sensor to mutate by minimizing the Information-Directed Sampling ratio `Psi(a) = regret_hat(a)^2 / max(info_gain(a), eps)`, breaking ties by `delta_logdet / cost_usd` and Thompson sampling.
+- **`RoVeRSIRollingGate`:** Strict zero-lookahead unseen-batch evaluator (`batch_index > proposed_at_batch`) paired with a Ramdas anytime-valid plug-in Kelly e-process (`E_t = prod(1 + lambda_t * clipped_excess_r_i)`, `lambda_t <= 0.5` estimated strictly from prior unseen batches, threshold `1/alpha = 20.0` at `alpha=0.05`, plus paired sign rate and t-stat checks).
+- **`UniversalDynamicPortfolioAllocator`:** Online Dirichlet Hedge + Fixed-Share log-optimal allocator with capped simplex projection (`max_weight <= 0.35`), drawdown throttling, and `RangeNullspaceKernel` demoted to a thin 5% ruin-prevention floor reserve.
+- **Dual Modes & Signed Receipts (`darwin_ascent.report.v0.1`):** Supports deterministic 3-regime S-curve benchmarking (`run_ascent_benchmark`) and leakage-controlled walk-forward evaluation on external event panels (`run_ascent_on_panel` with round-trip `cost_bps`, turnover, top-2 ticker concentration, pure-stdlib Bailey & Lopez de Prado 2014 DSR, Ramdas terminal e-value, and `eRank`). All receipts enforce `proves_byte_commitment_only: true`, `paper_only: true`, `orders_placed: 0`, and `pqc_reserved_alg: "ML-DSA-65"`.
+
+### Verified Deterministic 3-Regime Benchmark (`seed=42`, `out/ascent_report.json`)
+
+Post-warmup evaluation (`168` bars across Regime A consensus decay -> Regime B structural rotation -> Regime C crowding break):
+
+| Strategy | Cum Log-Growth | Cum Return | Sharpe | MaxDD | `eRank` (Verdict) |
+|---|---|---|---|---|---|
+| `static_consensus_baseline` | `-0.588354` | `-44.476%` | `-3.2424` | `60.7249%` | `1.398422` (`QUARANTINE_COLLAPSE`) |
+| `rn_kernel_defense_only` (`165` quarantine bars) | `-0.054303` | `-5.2855%` | `-3.0655` | `8.7669%` | `1.398422` (`QUARANTINE_COLLAPSE`) |
+| **`darwin_ascent_offense`** | **`+0.811746`** | **`+125.1836%`** | **`+16.2361`** | **`1.4622%`** | **`3.768528` (`ALLOW`)** |
+
+- **Regime Compounding (`darwin_ascent_offense`):** Regime A `+16.7607%` -> Regime B `+34.4172%` -> Regime C `+43.4781%`, beating `static_consensus_baseline` with terminal Ramdas e-value **`797.743282`** (paired `t = 6.370639`, verdict **`PROMOTE`**).
+- **Null Martingale Check (`80` null trials x `80` bars, `alpha=0.05`):** **`0/80`** false alarms (`0.0%`), mean terminal e-value `0.802715`, max `2.636657`.
+- **Signed Artifact Digests:** `13,742` bytes, `content_sha256 = b0f8ae8f2587af4594887e0b2c653d458fcf090ec39a462abe26c7fe04cd07e2`, `file_sha256 = ed0b2627c346e231962b1b55ce867c4df12b820fec7346558b2025ee43717d11`, Ed25519 pubkey SHA-256 fingerprint `04b7f1ab072606eeca7f70b15a6f65a006505d263ec0d05aa9179d92a1ffd17c`.
+
+```bash
+# Run deterministic 3-regime S-curve benchmark and write Ed25519-signed receipt
+boundarycore ascent --benchmark --seed 42 --out out/ascent_report.json
+
+# Run leakage-controlled walk-forward evolution on an external panel JSON
+boundarycore ascent --panel path/to/panel.json --cost-bps 10 --out path/to/receipt.json
+
+# Verify signed receipt offline (exit 0 valid, exit 1 tampered/invalid)
+boundarycore ascent --verify out/ascent_report.json
 ```
 
 ---

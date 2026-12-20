@@ -50,7 +50,7 @@ EM_DASH = "\u2014"
 
 
 def test_jacobi_and_svd_math_accuracy_orthogonal_rotated_wide_and_rank1() -> None:
-    assert __version__ == "0.6.0"
+    assert __version__ == "0.7.0"
 
     # 1a. Known 4x4 identity matrix -> singular values [1, 1, 1, 1], erank = 4.0
     eye4 = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
