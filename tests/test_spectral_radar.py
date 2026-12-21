@@ -34,7 +34,7 @@ def benchmark_receipt() -> dict:
 
 
 def test_version_and_public_exports() -> None:
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.8.0"
     assert hasattr(darwin_immune, "SpectralContagionRadar")
     assert hasattr(darwin_immune, "compute_subspace_alignment")
     assert hasattr(darwin_immune, "marchenko_pastur_bulk_edge")

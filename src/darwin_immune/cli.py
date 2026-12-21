@@ -7,6 +7,7 @@ Commands:
   boundarycore spectral-radar [--benchmark --seed 42 --out PATH | --verify PATH [--pubkey B64]]
   boundarycore rn-kernel [--benchmark --seed 42 --out PATH | --audit INPUT_JSON [--out PATH] | --verify PATH [--pubkey B64]] [--json]
   boundarycore ascent [--benchmark --seed 42 --out PATH | --panel PATH [--cost-bps 10] [--out PATH] | --verify PATH [--pubkey B64]] [--json]
+  boundarycore interface-drift [--benchmark --seed 42 --out PATH | --audit INPUT_JSON [--ambient-dim 1536] [--out PATH] | --verify PATH [--pubkey B64]] [--json]
 """
 
 from __future__ import annotations
@@ -23,6 +24,11 @@ from typing import Sequence
 from .adapters.agent_harness import AgentHarnessAdapter
 from .adapters.quant_factors import QuantFactorAdapter
 from .ascent import run_ascent_benchmark, run_ascent_on_panel, verify_ascent_receipt
+from .interface_drift import (
+    audit_experiment_report,
+    run_interface_drift_benchmark,
+    verify_interface_drift_receipt,
+)
 from .core import DomainAdapter, evolve_domain
 from .immune import sanitize_text, to_dict
 from .mlock_bridge import correlate_tomography_and_mlock, verify_mlock_artifact
@@ -472,6 +478,77 @@ def _cmd_ascent(args: argparse.Namespace) -> int:
     return 0 if verdict["valid"] else 1
 
 
+def _cmd_interface_drift(args: argparse.Namespace) -> int:
+    if args.verify is not None:
+        result = verify_interface_drift_receipt(args.verify, pubkey_b64=args.pubkey)
+        _emit_json(result)
+        return 0 if result["valid"] else 1
+
+    if args.audit is not None:
+        out_path = Path(args.out) if args.out is not None else None
+        receipt = audit_experiment_report(
+            args.audit,
+            ambient_dim=args.ambient_dim,
+            seed=args.seed,
+            out_path=out_path,
+        )
+        verdict = (
+            verify_interface_drift_receipt(out_path, pubkey_b64=args.pubkey)
+            if out_path is not None
+            else verify_interface_drift_receipt(receipt, pubkey_b64=args.pubkey)
+        )
+        if args.json:
+            _emit_json(receipt)
+            return 0 if verdict["valid"] else 1
+        _emit_json(
+            {
+                "schema_version": receipt["schema_version"],
+                "out_path": str(out_path) if out_path is not None else None,
+                "content_sha256": receipt["content_sha256"],
+                "public_key_fingerprint": verdict["public_key_fingerprint"],
+                "verified": bool(verdict["valid"]),
+                "summary": receipt["summary"],
+                "procrustes_rank_gate": receipt["procrustes_rank_gate"],
+                "arms": {
+                    name: {
+                        "verdict": a["verdict"],
+                        "scalar_geometry_blind": a["scalar_geometry_blind"],
+                        "forgetting_rate": a["forgetting_rate"],
+                        "subspace_drift_sin2": a["subspace_drift_sin2"],
+                        "ft_to_base_recovery_rate": a["ft_to_base_recovery_rate"],
+                    }
+                    for name, a in receipt["arms"].items()
+                },
+            }
+        )
+        return 0 if verdict["valid"] else 1
+
+    out_path = Path(args.out) if args.out is not None else Path("out/interface_drift_report.json")
+    receipt = run_interface_drift_benchmark(seed=args.seed, out_path=out_path)
+    file_sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    verdict = verify_interface_drift_receipt(out_path, pubkey_b64=args.pubkey)
+    if args.json:
+        _emit_json(receipt)
+        return 0 if verdict["valid"] else 1
+    _emit_json(
+        {
+            "schema_version": receipt["schema_version"],
+            "out_path": str(out_path),
+            "bytes": out_path.stat().st_size,
+            "content_sha256": receipt["content_sha256"],
+            "file_sha256": file_sha,
+            "public_key_fingerprint": verdict["public_key_fingerprint"],
+            "verified": bool(verdict["valid"]),
+            "seed": args.seed,
+            "scenarios": {
+                k: v["verdict"] for k, v in receipt["scenarios"].items()
+            },
+            "calibration": receipt["calibration"],
+        }
+    )
+    return 0 if verdict["valid"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="darwin-immune",
@@ -649,6 +726,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_asc.add_argument("--json", action="store_true", help="Emit full JSON receipt output.")
     p_asc.set_defaults(func=_cmd_ascent)
+
+    p_id = sub.add_parser(
+        "interface-drift",
+        help="Run Interface Drift & Dark-Memory v0.8.0 benchmark, audit an experiment JSON, or verify a signed receipt.",
+    )
+    id_mode = p_id.add_mutually_exclusive_group(required=True)
+    id_mode.add_argument("--benchmark", action="store_true", help="Run the deterministic benchmark + calibration and write a signed receipt.")
+    id_mode.add_argument("--audit", default=None, help="Audit an OFT/LoRA/eval JSON report (e.g. oft_plato_results_L4.json).")
+    id_mode.add_argument("--verify", default=None, help="Verify an interface_drift.report.v0.1 signed receipt offline.")
+    p_id.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    p_id.add_argument("--ambient-dim", type=int, default=1536, help="Ambient embedding/hidden dimension for ProcrustesRankGate (default: 1536).")
+    p_id.add_argument("--out", default=None, help="Output path for signed receipt JSON.")
+    p_id.add_argument("--pubkey", default=None, help="Optional pinned base64 Ed25519 public key.")
+    p_id.add_argument("--json", action="store_true", help="Emit full JSON receipt output.")
+    p_id.set_defaults(func=_cmd_interface_drift)
 
     return parser
 

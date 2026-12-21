@@ -1,7 +1,22 @@
-"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, Spectral Contagion Radar v0.5.0, Range-Nullspace Kernel v0.6.0, and DARWIN-ASCENT v0.7.0."""
+"""Metaventions BoundaryCore (darwin-immune-compiler): immune verification, Tomography v3.0, mlock-lease bridge, Spectral Contagion Radar v0.5.0, Range-Nullspace Kernel v0.6.0, DARWIN-ASCENT v0.7.0, and Interface Drift v0.8.0."""
 
 from __future__ import annotations
 
+from .interface_drift import (
+    DRIFT_VERDICTS,
+    INTERFACE_DRIFT_EMPIRICAL_SCOPE,
+    INTERFACE_DRIFT_SCHEMA_VERSION,
+    PROCRUSTES_VERDICTS,
+    ProcrustesRankGate,
+    ReadoutMisalignmentSensor,
+    audit_experiment_report,
+    build_interface_drift_receipt,
+    effective_rank_from_singular_values,
+    row_hyperspherical_energy,
+    run_interface_drift_benchmark,
+    subspace_principal_angle_drift,
+    verify_interface_drift_receipt,
+)
 from .ascent import (
     ASCENT_BENCHMARK_SCOPE,
     ASCENT_GATE_VERDICTS,
@@ -166,10 +181,23 @@ from .v3_tomography import (
     verify_tomography_receipt,
 )
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __spec_version__ = "BoundaryCore Tomography Spec v3.0"
 
 __all__ = [
+    "DRIFT_VERDICTS",
+    "INTERFACE_DRIFT_EMPIRICAL_SCOPE",
+    "INTERFACE_DRIFT_SCHEMA_VERSION",
+    "PROCRUSTES_VERDICTS",
+    "ProcrustesRankGate",
+    "ReadoutMisalignmentSensor",
+    "audit_experiment_report",
+    "build_interface_drift_receipt",
+    "effective_rank_from_singular_values",
+    "row_hyperspherical_energy",
+    "run_interface_drift_benchmark",
+    "subspace_principal_angle_drift",
+    "verify_interface_drift_receipt",
     "ASCENT_BENCHMARK_SCOPE",
     "ASCENT_GATE_VERDICTS",
     "ASCENT_PANEL_SCOPE",

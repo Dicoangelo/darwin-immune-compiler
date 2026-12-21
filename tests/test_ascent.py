@@ -40,7 +40,7 @@ def benchmark_receipt() -> dict:
 
 
 def test_version_and_public_exports() -> None:
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.8.0"
     for sym in (
         "ASCENT_SCHEMA_VERSION",
         "ASCENT_BENCHMARK_SCOPE",
