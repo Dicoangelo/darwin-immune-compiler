@@ -4,6 +4,14 @@ title: "Metaventions BoundaryCore (darwin-immune-compiler): Adversarial-Immune M
 type: software
 version: "0.8.1"
 date-released: "2026-12-22"
+doi: "10.5281/zenodo.25546561"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25546560"
+    description: "Concept DOI (all versions)"
+  - type: doi
+    value: "10.5281/zenodo.25546561"
+    description: "Version 0.8.1 archive"
 license: MIT
 repository-code: "https://github.com/Dicoangelo/darwin-immune-compiler"
 url: "https://dicoangelo.metaventionsai.com/darwin"
