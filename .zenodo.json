@@ -1,0 +1,28 @@
+{
+  "title": "Metaventions BoundaryCore (darwin-immune-compiler): Adversarial-Immune Multi-Objective Evolutionary Compiler",
+  "upload_type": "software",
+  "description": "Zero-dependency pure Python stdlib adversarial-immune multi-objective evolutionary compiler implementing 3D NSGA-II, Score Centering, BH-FDR Dead-Salmon falsification, Silent Collapse Tomography, Cross-Family Spectral Contagion Radar, Range-Nullspace Proof-Carrying Kernel, DARWIN-ASCENT Offensive S-Curve Evolution, and ProcrustesRankGate.",
+  "creators": [
+    {
+      "name": "Angelo, Dico",
+      "affiliation": "Independent Researcher, Metaventions AI",
+      "orcid": "0009-0001-6291-7311"
+    }
+  ],
+  "license": "mit",
+  "keywords": [
+    "adversarial-immune compiler",
+    "NSGA-II",
+    "agent harness engineering",
+    "spectral verification",
+    "Benjamini-Hochberg",
+    "BoundaryCore"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://dicoangelo.metaventionsai.com/darwin",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

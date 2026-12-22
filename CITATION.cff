@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use Metaventions BoundaryCore (darwin-immune-compiler), please cite it as below."
+title: "Metaventions BoundaryCore (darwin-immune-compiler): Adversarial-Immune Multi-Objective Evolutionary Compiler"
+type: software
+version: "0.8.1"
+date-released: "2026-12-22"
+license: MIT
+repository-code: "https://github.com/Dicoangelo/darwin-immune-compiler"
+url: "https://dicoangelo.metaventionsai.com/darwin"
+authors:
+  - family-names: Angelo
+    given-names: Dico
+    affiliation: "Independent Researcher, Metaventions AI"
+    orcid: "https://orcid.org/0009-0001-6291-7311"
+keywords:
+  - evolutionary-computation
+  - nsga2
+  - agent-harness-engineering
+  - adversarial-robustness
+  - spectral-verification
+  - benjamini-hochberg
+  - boundarycore
+abstract: "Zero-dependency pure Python stdlib adversarial-immune multi-objective evolutionary compiler implementing 3D NSGA-II, Score Centering, BH-FDR Dead-Salmon falsification, Silent Collapse Tomography, Cross-Family Spectral Contagion Radar, Range-Nullspace Proof-Carrying Kernel, DARWIN-ASCENT, and ProcrustesRankGate."
