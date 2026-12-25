@@ -7,6 +7,7 @@
 **Adversarial-Immune Multi-Objective Evolutionary Compiler**  
 *Pure Python stdlib. Zero external dependencies. Plug in any domain via `DomainAdapter`.*
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Dicoangelo/darwin-immune-compiler/ci.yml?branch=main&label=CI)](https://github.com/Dicoangelo/darwin-immune-compiler/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](#10-second-quickstart)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20stdlib%20only-00F5D4.svg)](#architecture)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C9A227.svg)](LICENSE)
@@ -57,7 +58,7 @@ flowchart LR
 | `adapters/agent_harness.py` | Adapter 1: AI Agent Fleet Harness Compiler | `AgentHarnessAdapter`, `build_synthetic_fleet_fixture` |
 | `adapters/quant_factors.py` | Adapter 2: 76-Factor Quantitative Strategy Evolver | `QuantFactorAdapter`, `build_76_factor_universe` |
 | `observatory.py` | Zero-dependency interactive Black Amethyst HTML Observatory | `render_observatory` |
-| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar`, `rn-kernel`, `ascent` |
+| `cli.py` | Command-line interface (`darwin-immune` / `boundarycore`) | `demo`, `red-team`, `verify-mlock`, `spectral-radar`, `rn-kernel`, `ascent`, `interface-drift` |
 
 ---
 

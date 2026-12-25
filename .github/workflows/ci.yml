@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Pure-Stdlib Test, Lint & CLI Smoke (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ matrix.python }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Verify zero runtime dependencies invariant
+        run: |
+          python3 -c '
+          import re, pathlib
+          text = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
+          m = re.search(r"dependencies\s*=\s*\[(.*?)\]", text, re.S)
+          assert m and m.group(1).strip() == "", f"Expected zero runtime deps, got: {m}"
+          print("ZERO_RUNTIME_DEPS OK")
+          '
+
+      - name: Install package editable & dev check tools (pytest, ruff)
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install --no-deps -e .
+          python3 -m pip install pytest ruff
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run full pytest suite
+        run: pytest -q
+
+      - name: CLI offline verification smoke test
+        run: |
+          boundarycore red-team --domain all --json > /tmp/red_team.json
+          boundarycore interface-drift --benchmark --out /tmp/interface_drift.json
+          boundarycore interface-drift --verify /tmp/interface_drift.json
+          boundarycore spectral-radar --benchmark --out /tmp/spectral_radar.json
+          boundarycore spectral-radar --verify /tmp/spectral_radar.json
+          boundarycore rn-kernel --benchmark --out /tmp/rn_kernel.json
+          boundarycore rn-kernel --verify /tmp/rn_kernel.json
