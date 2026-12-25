@@ -16,9 +16,13 @@ import re
 import subprocess
 import sys
 import tempfile
-import tomllib
 import zlib
 from pathlib import Path
+
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+    tomllib = None
 
 from darwin_immune.adapters.agent_harness import (
     AgentHarnessAdapter,
@@ -455,15 +459,23 @@ def test_cli_demo_harness_quant_and_red_team_smoke() -> None:
 
 
 def test_public_repo_hygiene_zero_private_tokens_zero_em_dashes_pdf_exists() -> None:
-    # 1. Validate pyproject.toml via stdlib tomllib (zero runtime deps)
+    # 1. Validate pyproject.toml (zero runtime deps; Python 3.10-compatible)
     pyproject_path = REPO_ROOT / "pyproject.toml"
     assert pyproject_path.exists()
-    meta = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    assert meta["project"]["name"] == "darwin-immune-compiler"
-    assert meta["project"]["version"] == "0.8.0"
-    assert meta["project"].get("dependencies", []) == []
-    assert meta["project"]["scripts"]["darwin-immune"] == "darwin_immune.cli:main"
-    assert meta["project"]["scripts"]["boundarycore"] == "darwin_immune.cli:main"
+    pyproject_text = pyproject_path.read_text(encoding="utf-8")
+    if tomllib is not None:
+        meta = tomllib.loads(pyproject_text)
+        assert meta["project"]["name"] == "darwin-immune-compiler"
+        assert meta["project"]["version"] == "0.8.0"
+        assert meta["project"].get("dependencies", []) == []
+        assert meta["project"]["scripts"]["darwin-immune"] == "darwin_immune.cli:main"
+        assert meta["project"]["scripts"]["boundarycore"] == "darwin_immune.cli:main"
+    else:
+        assert 'name = "darwin-immune-compiler"' in pyproject_text
+        assert 'version = "0.8.0"' in pyproject_text
+        assert re.search(r"dependencies\s*=\s*\[\s*\]", pyproject_text)
+        assert 'darwin-immune = "darwin_immune.cli:main"' in pyproject_text
+        assert 'boundarycore = "darwin_immune.cli:main"' in pyproject_text
 
     # 2. Verify LICENSE, README.md, .gitignore, and camera-ready arXiv PDF + TeX
     assert (REPO_ROOT / "LICENSE").exists()
